@@ -24,24 +24,12 @@ def deadline_for(period_start, settings_obj):
 
 
 def _has_qualifying_allocation(member, period_start, deadline):
-    allocation_exists = WeeklySavingsAllocation.objects.filter(
+    return WeeklySavingsAllocation.objects.filter(
         savings_account__member=member,
         week_start=period_start,
         amount__gt=0,
         deposit__status='APPROVED',
         deposit__date_submitted__lte=deadline,
-    ).exists()
-    if allocation_exists:
-        return True
-    period_open = timezone.make_aware(
-        datetime.combine(period_start, time.min), timezone.get_current_timezone()
-    )
-    return DepositSubmission.objects.filter(
-        member=member,
-        status='APPROVED',
-        land_savings_amount__gt=0,
-        date_submitted__gte=period_open,
-        date_submitted__lte=deadline,
     ).exists()
 
 
@@ -60,21 +48,12 @@ def _has_pending_submission(member, period_start, deadline):
 
 
 def _late_allocation_exists(member, period_start, deadline):
-    allocation_exists = WeeklySavingsAllocation.objects.filter(
+    return WeeklySavingsAllocation.objects.filter(
         savings_account__member=member,
         week_start=period_start,
         amount__gt=0,
         deposit__status='APPROVED',
         deposit__date_submitted__gt=deadline,
-    ).exists()
-    if allocation_exists:
-        return True
-    return DepositSubmission.objects.filter(
-        member=member,
-        status='APPROVED',
-        land_savings_amount__gt=0,
-        date_submitted__gt=deadline,
-        date_submitted__lte=deadline + timedelta(weeks=1),
     ).exists()
 
 

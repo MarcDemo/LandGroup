@@ -95,12 +95,23 @@ class AutomaticFineTests(TestCase):
             )
 
     def test_on_time_approved_partial_contribution_prevents_candidate(self):
-        deposit = self.deposit(amount=5000, submitted_at=self.deadline - timedelta(hours=1))
+        # The first UGX 60,000 clears the three earlier periods; the remaining
+        # UGX 5,000 is allocated to the affected period.
+        deposit = self.deposit(amount=65000, submitted_at=self.deadline - timedelta(hours=1))
         approve_deposit(deposit.pk, self.treasurer)
 
         reconcile_automatic_fines(now=self.after_deadline)
 
         self.assertFalse(self.member_candidates().exists())
+
+    def test_on_time_deposit_applied_to_arrears_does_not_cover_affected_period(self):
+        deposit = self.deposit(amount=20000, submitted_at=self.deadline - timedelta(hours=1))
+        approve_deposit(deposit.pk, self.treasurer)
+
+        reconcile_automatic_fines(now=self.after_deadline)
+
+        candidate = self.member_candidates().get()
+        self.assertIn('Missed', candidate.reason)
 
     def test_prepaid_week_prevents_candidate(self):
         deposit = self.deposit(amount=100000, submitted_at=self.deadline - timedelta(days=10))
@@ -121,7 +132,7 @@ class AutomaticFineTests(TestCase):
         self.assertIn('Missed', self.member_candidates().get().reason)
 
     def test_on_time_pending_then_approved_never_creates_candidate(self):
-        deposit = self.deposit(submitted_at=self.deadline - timedelta(hours=1))
+        deposit = self.deposit(amount=80000, submitted_at=self.deadline - timedelta(hours=1))
         reconcile_automatic_fines(now=self.after_deadline)
         approve_deposit(deposit.pk, self.treasurer)
         reconcile_automatic_fines(now=self.after_deadline)
@@ -129,7 +140,7 @@ class AutomaticFineTests(TestCase):
         self.assertFalse(self.member_candidates().exists())
 
     def test_late_approved_submission_creates_late_candidate(self):
-        deposit = self.deposit(submitted_at=self.deadline + timedelta(minutes=1))
+        deposit = self.deposit(amount=80000, submitted_at=self.deadline + timedelta(minutes=1))
         approve_deposit(deposit.pk, self.treasurer)
 
         reconcile_automatic_fines(now=self.after_deadline)
@@ -141,7 +152,8 @@ class AutomaticFineTests(TestCase):
         candidate = self.member_candidates().get()
         self.assertIn('Missed', candidate.reason)
         deposit = self.deposit(
-            submitted_at=self.deadline + timedelta(minutes=1), reference='LATE-AFTER-SCAN'
+            amount=80000, submitted_at=self.deadline + timedelta(minutes=1),
+            reference='LATE-AFTER-SCAN'
         )
         approve_deposit(deposit.pk, self.treasurer)
 
