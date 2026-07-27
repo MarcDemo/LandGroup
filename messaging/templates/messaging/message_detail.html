@@ -1,1 +1,54 @@
-{% extends 'base.html' %}{% block content %}<div class="container-narrow py-3"><a href="{% if from_inbox %}{% url 'inbox' %}{% else %}{% url 'sent_messages' %}{% endif %}" class="btn btn-sm btn-light mb-3"><i class="bi bi-arrow-left me-1"></i>Back</a><article class="card"><div class="card-body p-3 p-md-4"><div class="d-flex justify-content-between gap-3 border-bottom pb-3 mb-4"><div><span class="badge text-bg-success mb-2">{% if from_inbox %}Received{% else %}Sent{% endif %}</span><h1 class="h4 mb-2">{{ message.subject }}</h1><div class="text-muted small">{% if from_inbox %}From {{ message.sender.get_full_name|default:message.sender }}{% else %}To {% for recipient in message.recipients.all %}{{ recipient.get_full_name|default:recipient }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</div></div><time class="text-muted small text-nowrap">{{ message.sent_at|date:'M d, Y H:i' }}</time></div><div class="lh-lg" style="white-space:pre-wrap">{{ message.body }}</div>{% if from_inbox %}<a href="{% url 'reply_message' message.id %}" class="btn btn-outline-success mt-4"><i class="bi bi-reply-fill me-1"></i>Reply</a>{% endif %}</div></article></div>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<div class="messaging-shell py-2 py-md-3">
+  <a href="{% if from_inbox %}{% url 'inbox' %}{% else %}{% url 'sent_messages' %}{% endif %}" class="btn btn-sm btn-light mb-3">
+    <i class="bi bi-arrow-left me-1"></i>{% if from_inbox %}Inbox{% else %}Sent messages{% endif %}
+  </a>
+
+  <article class="card message-detail-card">
+    <div class="card-body">
+      <header class="message-detail-heading">
+        <div class="min-w-0">
+          <span class="messaging-eyebrow">{% if from_inbox %}Received message{% else %}Sent message{% endif %}</span>
+          <h1 class="h4 mb-0">{{ message.subject|default:'(No subject)' }}</h1>
+          <div class="message-detail-contact">
+            <span class="message-avatar" aria-hidden="true">
+              {% if from_inbox and message.sender.profile_picture %}
+                <img src="{{ message.sender.profile_picture.url }}" alt="">
+              {% elif from_inbox %}
+                {{ message.sender.get_full_name|default:message.sender.username|first|upper }}
+              {% else %}
+                <i class="bi bi-people-fill"></i>
+              {% endif %}
+            </span>
+            <span>
+              {% if from_inbox %}
+                <span class="d-block text-uppercase small fw-bold">From</span>
+                <strong class="text-dark">{{ message.sender.get_full_name|default:message.sender.username }}</strong>
+              {% else %}
+                <span class="d-block text-uppercase small fw-bold">To</span>
+                <strong class="text-dark">
+                  {% for recipient in message.recipients.all %}
+                    {{ recipient.get_full_name|default:recipient.username }}{% if not forloop.last %}, {% endif %}
+                  {% endfor %}
+                </strong>
+              {% endif %}
+            </span>
+          </div>
+        </div>
+        <time class="message-time" datetime="{{ message.sent_at|date:'c' }}">{{ message.sent_at|date:'M d, Y · H:i' }}</time>
+      </header>
+
+      <div class="message-body">{{ message.body }}</div>
+
+      {% if from_inbox %}
+        <div class="pt-3">
+          <a href="{% url 'reply_message' message.id %}" class="btn btn-outline-success">
+            <i class="bi bi-reply-fill me-1"></i>Reply
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </article>
+</div>
+{% endblock %}

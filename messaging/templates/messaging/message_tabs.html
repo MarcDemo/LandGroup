@@ -1,0 +1,12 @@
+<nav class="messaging-tabs" aria-label="Message folders">
+  <a href="{% url 'inbox' %}" class="{% if request.resolver_match.url_name == 'inbox' %}active{% endif %}">
+    <i class="bi bi-inbox"></i>Inbox
+    {% if unread_count %}<span class="badge bg-danger">{{ unread_count }}</span>{% endif %}
+  </a>
+  <a href="{% url 'sent_messages' %}" class="{% if request.resolver_match.url_name == 'sent_messages' %}active{% endif %}">
+    <i class="bi bi-send-check"></i>Sent
+  </a>
+  <a href="{% url 'send_message' %}" class="{% if request.resolver_match.url_name == 'send_message' or request.resolver_match.url_name == 'reply_message' %}active{% endif %}">
+    <i class="bi bi-pencil-square"></i>Compose
+  </a>
+</nav>

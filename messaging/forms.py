@@ -28,6 +28,9 @@ class MessageForm(forms.ModelForm):
             # Exclude the sender and superuser from the recipients list
             self.fields['recipients'].queryset = MemberProfile.objects.exclude(id=self.sender.id).exclude(
                 is_superuser=True
+            ).order_by('first_name', 'last_name', 'username')
+            self.fields['recipients'].label_from_instance = (
+                lambda member: member.get_full_name() or member.username
             )
 
     def save(self, sender, commit=True):
