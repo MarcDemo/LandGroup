@@ -854,7 +854,8 @@
     document.getElementById('sidebarToggle')?.addEventListener('click', toggleSidebar);
     document.getElementById('mobileMore')?.addEventListener('click', toggleSidebar);
     document.getElementById('sidebarBackdrop')?.addEventListener('click', closeSidebar);
-    document.querySelectorAll('#sidebar a').forEach(a => a.addEventListener('click', closeSidebar));
+    document.querySelectorAll('#sidebar a:not([data-bs-toggle="dropdown"])')
+      .forEach(a => a.addEventListener('click', closeSidebar));
     document.querySelectorAll('#main-content table').forEach(table => {
       if (!table.closest('.table-responsive')) {
         const wrapper = document.createElement('div');
