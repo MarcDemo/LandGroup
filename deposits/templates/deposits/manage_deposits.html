@@ -8,7 +8,7 @@
     <li class="nav-item"><a class="nav-link {% if active_status == 'APPROVED' %}active{% endif %}" href="?status=APPROVED">Approved <span class="badge text-bg-success">{{ status_counts.APPROVED }}</span></a></li>
     <li class="nav-item"><a class="nav-link {% if active_status == 'REJECTED' %}active{% endif %}" href="?status=REJECTED">Rejected <span class="badge text-bg-danger">{{ status_counts.REJECTED }}</span></a></li>
   </ul>
-  <div class="collapse mb-4 {% if form.errors %}show{% endif %}" id="direct-form"><div class="card card-body shadow-sm"><h2 class="h5">Record Direct Deposit</h2><form method="post" enctype="multipart/form-data" class="row g-3">{% csrf_token %}<input type="hidden" name="direct_deposit" value="1">
+  <div class="collapse mb-4 {% if form.errors or request.GET.direct %}show{% endif %}" id="direct-form"><div class="card card-body shadow-sm"><h2 class="h5">Record Direct Deposit</h2><form method="post" enctype="multipart/form-data" class="row g-3">{% csrf_token %}<input type="hidden" name="direct_deposit" value="1">
     {% if form.non_field_errors %}<div class="col-12 alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
     {% for field in form.direct_fields %}<div class="col-md-6"><label class="form-label">{{ field.label }}</label>{{ field|add_class:'form-control' }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endfor %}
     <div class="col-12" id="direct-fine-allocation-panel"><label class="form-label">Allocate fine payment</label><div class="form-text mb-2 d-none" id="direct-single-fine-message">The fine payment will automatically be applied to this member's only outstanding fine.</div>{{ form.selected_fines.errors }}<div class="row g-2" id="direct-fine-rows">

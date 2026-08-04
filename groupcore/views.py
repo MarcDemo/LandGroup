@@ -204,6 +204,13 @@ def treasurer_dashboard(request):
         'available_deposits': financials['available_savings'],
         'available_income': financials['available_income'],
         'total_outflows': financials['total_outflows'],
+        'gross_inflows': financials['gross_inflows'],
+        'weekly_savings': financials['weekly_savings'],
+        'fine_income': financials['fine_income'],
+        'operating_expenditures': financials['operating_expenditures'],
+        'asset_purchases': financials['asset_purchases'],
+        'spent_from_savings': financials['spent_from_savings'],
+        'spent_from_income': financials['spent_from_income'],
     }
 
     return render(request, 'groupcore/treasurer_dashboard.html', context)

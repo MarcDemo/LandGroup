@@ -41,6 +41,7 @@ def group_financial_summary():
     )
     available_savings = weekly_savings - spent_from_savings
     available_income = total_other_income - spent_from_income
+    gross_inflows = weekly_savings + total_other_income
 
     return {
         'weekly_savings': weekly_savings,
@@ -50,6 +51,9 @@ def group_financial_summary():
         'operating_expenditures': operating_expenditures,
         'asset_purchases': asset_purchases,
         'total_outflows': total_outflows,
+        'gross_inflows': gross_inflows,
+        'spent_from_savings': spent_from_savings,
+        'spent_from_income': spent_from_income,
         'available_savings': available_savings,
         'available_income': available_income,
         'available_cash': available_savings + available_income,
