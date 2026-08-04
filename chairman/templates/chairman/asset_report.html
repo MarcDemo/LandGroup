@@ -2,6 +2,7 @@
 {% block content %}
 <div class="container mt-4">
   <h3 class="text-center mb-4"><i class="bi bi-house"></i> Assets Report</h3>
+  <div class="card metric-card border-start border-4 border-dark mb-4"><div class="card-body"><div class="small text-muted text-uppercase">Total asset value</div><div class="h3 mb-0">UGX {{ total_assets_value|floatformat:0 }}</div></div></div>
   <div class="table-responsive">
     <table class="table table-bordered table-hover table-sm">
       <thead class="table-dark text-center">
@@ -9,6 +10,7 @@
           <th>#</th>
           <th>Item</th>
           <th>Value</th>
+          <th>Money Used</th>
           <th>Acquired On</th>
           <th>Details</th>
         </tr>
@@ -18,12 +20,13 @@
         <tr>
           <td>{{ forloop.counter }}</td>
           <td>{{ asset.name }}</td>
-          <td>UGX {{ asset.value }}</td>
+          <td>UGX {{ asset.value|floatformat:0 }}</td>
+          <td><span class="badge text-bg-light border">{{ asset.get_source_display }}</span></td>
           <td>{{ asset.date_acquired }}</td>
           <td>{{ asset.remarks }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center">No assets listed.</td></tr>
+        <tr><td colspan="6" class="text-center">No assets listed.</td></tr>
         {% endfor %}
       </tbody>
     </table>

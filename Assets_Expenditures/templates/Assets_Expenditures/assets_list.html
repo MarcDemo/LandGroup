@@ -6,6 +6,8 @@
     <a href="{% url 'add_asset' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Add Asset</a>
   </div>
 
+  <div class="card metric-card border-start border-4 border-primary mb-3"><div class="card-body"><div class="small text-muted text-uppercase">Total asset value</div><div class="h3 mb-0">UGX {{ total_assets|floatformat:"0" }}</div></div></div>
+
   <div class="card shadow-sm">
     <div class="card-body p-0">
       <table class="table table-hover table-bordered mb-0">
@@ -13,7 +15,7 @@
           <tr>
             <th>Name</th>
             <th>Value</th>
-            <th>Source</th>
+            <th>Money Used</th>
             <th>Date Acquired</th>
             <th>Description</th>
           </tr>
@@ -25,7 +27,7 @@
             <td>UGX {{ asset.value|floatformat:"0" }}</td>
             <td>{{ asset.get_source_display }}</td>
             <td>{{ asset.date_acquired|date:"Y-m-d" }}</td>
-            <td>{{ asset.description }}</td>
+            <td>{{ asset.remarks|default:"-" }}</td>
           </tr>
           {% empty %}
           <tr>

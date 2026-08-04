@@ -15,7 +15,7 @@
   {% include 'messaging/message_tabs.html' %}
 
   <section class="card message-list" aria-label="Inbox messages">
-    {% for item in messages %}
+    {% for item in inbox_messages %}
       <a href="{% url 'message_detail' item.message.id %}" class="message-row{% if not item.is_read %} is-unread{% endif %}">
         <span class="message-avatar" aria-hidden="true">
           {% if item.message.sender.profile_picture %}
@@ -45,6 +45,6 @@
     {% endfor %}
   </section>
 
-  {% include 'includes/pagination.html' with page_obj=messages %}
+  {% include 'includes/pagination.html' with page_obj=inbox_messages %}
 </div>
 {% endblock %}

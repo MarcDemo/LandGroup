@@ -15,7 +15,7 @@
   {% include 'messaging/message_tabs.html' %}
 
   <section class="card message-list" aria-label="Sent messages">
-    {% for message in messages %}
+    {% for message in sent_items %}
       <a href="{% url 'message_detail' message.pk %}" class="message-row">
         <span class="message-avatar" aria-hidden="true"><i class="bi bi-send-fill"></i></span>
         <span class="message-main">
@@ -49,6 +49,6 @@
     {% endfor %}
   </section>
 
-  {% include 'includes/pagination.html' with page_obj=messages %}
+  {% include 'includes/pagination.html' with page_obj=sent_items %}
 </div>
 {% endblock %}

@@ -17,30 +17,49 @@
   </div>
 
   <!-- Top Cards -->
-  <div class="row g-4 mb-4">
-    <div class="col-md-3">
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-4">
       <div class="card bg-success text-white shadow-sm h-100 rounded-3">
         <div class="card-body">
           <h5 class="card-title">
-            <i class="bi bi-bank2 me-2"></i> Group Total Cash
+            <i class="bi bi-bank2 me-2"></i> Group Available Cash
           </h5>
           <p class="card-text fs-4">UGX {{ group_total_cash|floatformat:"0" }}</p>
         </div>
       </div>
     </div>
 
-    <div class="col-md-3">
+    <div class="col-sm-6 col-xl-4">
+      <div class="card bg-dark text-white shadow-sm h-100 rounded-3">
+        <div class="card-body">
+          <h5 class="card-title"><i class="bi bi-cash-stack me-2"></i> My Total Cash Paid</h5>
+          <p class="card-text fs-4">UGX {{ user_total_paid|floatformat:"0" }}</p>
+          <div class="small opacity-75">Savings plus fine payments</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-4">
       <div class="card bg-primary text-white shadow-sm h-100 rounded-3">
         <div class="card-body">
           <h5 class="card-title">
-            <i class="bi bi-piggy-bank me-2"></i> My Contributions
+            <i class="bi bi-piggy-bank me-2"></i> My Weekly Savings
           </h5>
           <p class="card-text fs-4">UGX {{ user_total|floatformat:"0" }}</p>
         </div>
       </div>
     </div>
 
-    <div class="col-md-3">
+    <div class="col-sm-6 col-xl-4">
+      <div class="card bg-warning text-dark shadow-sm h-100 rounded-3">
+        <div class="card-body">
+          <h5 class="card-title"><i class="bi bi-receipt me-2"></i> My Fine Payments</h5>
+          <p class="card-text fs-4">UGX {{ user_fines_paid|floatformat:"0" }}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-4">
       <div class="card bg-info text-white shadow-sm h-100 rounded-3">
         <div class="card-body">
           <h5 class="card-title">
@@ -51,7 +70,7 @@
       </div>
     </div>
 
-    <div class="col-md-3">
+    <div class="col-sm-6 col-xl-4">
       <div class="card bg-danger text-white shadow-sm h-100 rounded-3">
         <div class="card-body">
           <h5 class="card-title">

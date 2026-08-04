@@ -655,6 +655,11 @@
 
           <li class="nav-item mt-3"><div class="sidebar-heading px-3">Member Panel</div></li>
           <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.url_name == 'member_dashboard' %}active{% endif %}" href="{% url 'member_dashboard' %}">
+              <i class="bi bi-person-square me-2"></i> My Member Dashboard
+            </a>
+          </li>
+          <li class="nav-item">
             <a class="nav-link {% if request.resolver_match.url_name == 'submit_deposit' %}active{% endif %}" href="{% url 'submit_deposit' %}">
               <i class="bi bi-wallet2 me-2"></i> Submit Deposit
             </a>
@@ -793,7 +798,7 @@
 
   <!-- Main content -->
   <main id="main-content" role="main">
-    {% if messages %}<div class="container-fluid px-0 mb-3">{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endfor %}</div>{% endif %}
+    {% block flash_messages %}{% if messages %}<div class="container-fluid px-0 mb-3">{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endfor %}</div>{% endif %}{% endblock %}
     {% block content %}
     {% endblock %}
   </main>

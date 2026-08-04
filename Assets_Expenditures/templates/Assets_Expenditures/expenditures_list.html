@@ -6,6 +6,8 @@
     <a href="{% url 'add_expenditure' %}" class="btn btn-danger"><i class="bi bi-plus-circle me-1"></i> Add Expenditure</a>
   </div>
 
+  <div class="card metric-card border-start border-4 border-danger mb-3"><div class="card-body"><div class="small text-muted text-uppercase">Total operating expenditures</div><div class="h3 text-danger mb-0">UGX {{ total_expenditures|floatformat:"0" }}</div></div></div>
+
   <div class="card shadow-sm">
     <div class="card-body p-0">
       <table class="table table-hover table-bordered mb-0">
@@ -23,7 +25,7 @@
             <td>UGX {{ exp.amount|floatformat:"0" }}</td>
             <td>{{ exp.get_source_display }}</td>
             <td>{{ exp.description }}</td>
-            <td>{{ exp.date_added|date:"Y-m-d" }}</td>
+            <td>{{ exp.date_spent|date:"Y-m-d" }}</td>
           </tr>
           {% empty %}
           <tr>

@@ -1,32 +1,17 @@
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import render, redirect
 from django.contrib import messages
 from .models import Expenditure, Asset
 from .forms import ExpenditureForm, AssetForm
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
-from deposits.models import DepositSubmission
-from incomes.models import OtherIncome 
+from groupcore.financials import group_financial_summary
 from django.core.paginator import Paginator
 
 # Create your views here.
 
 def get_current_balances():
-    from decimal import Decimal
-
-    total_deposits = DepositSubmission.objects.filter(status='APPROVED').aggregate(Sum('amount'))['amount__sum'] or Decimal('0')
-    total_other_income = OtherIncome.objects.aggregate(Sum('amount'))['amount__sum'] or Decimal('0')
-    total_expenditures = Expenditure.objects.aggregate(Sum('amount'))['amount__sum'] or Decimal('0')
-    
-    deposit_assets = Asset.objects.filter(source='DEPOSIT').aggregate(Sum('value'))['value__sum'] or Decimal('0')
-    other_assets = Asset.objects.filter(source='OTHER').aggregate(Sum('value'))['value__sum'] or Decimal('0')
-
-    available_deposit_cash = total_deposits - total_expenditures - deposit_assets
-    available_other_income = total_other_income - other_assets
-
-    return {
-        'deposit_cash': available_deposit_cash,
-        'other_income': available_other_income,
-    }
+    totals = group_financial_summary()
+    return totals['available_savings'], totals['available_income']
 # 📦 View Assets
 @login_required
 def list_assets(request):

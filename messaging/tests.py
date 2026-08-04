@@ -33,6 +33,7 @@ class MessagingResponsiveViewsTests(TestCase):
         self.assertContains(inbox, 'class="card message-list"')
         self.assertContains(inbox, 'class="message-row is-unread"')
         self.assertContains(inbox, self.message.body)
+        self.assertNotContains(inbox, 'role="alert"')
 
         detail = self.client.get(reverse('message_detail', args=[self.message.pk]))
         self.assertContains(detail, 'class="card message-detail-card"')
@@ -51,6 +52,7 @@ class MessagingResponsiveViewsTests(TestCase):
         self.assertContains(response, 'Alex Member')
         self.assertContains(response, 'class="message-row"')
         self.assertNotContains(response, '<table')
+        self.assertNotContains(response, 'role="alert"')
 
     def test_compose_uses_responsive_message_form(self):
         self.client.force_login(self.sender)

@@ -4,7 +4,10 @@ from .models import Expenditure, Asset
 class ExpenditureForm(forms.ModelForm):
     class Meta:
         model = Expenditure
-        fields = ['description', 'amount', 'source', 'remarks']
+        fields = ['description', 'amount', 'date_spent', 'source', 'remarks']
+        widgets = {
+            'date_spent': forms.DateInput(attrs={'type': 'date'}),
+        }
 
 class AssetForm(forms.ModelForm):
     class Meta:

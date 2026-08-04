@@ -10,8 +10,7 @@ from deposits.utils import savings_position
 from django.utils import timezone
 from fines.models import Fine
 from django.db.models import Sum
-from incomes.models import OtherIncome
-from Assets_Expenditures.models import Expenditure, Asset
+from Assets_Expenditures.models import Asset
 from documents.models import Document
 from .forms import ProfileForm
 from groupcore.models import GroupSettings
@@ -21,6 +20,7 @@ from django.core.mail import send_mail
 import random, datetime
 from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
+from .financials import group_financial_summary
 
 
 # Create your views here.
@@ -181,40 +181,29 @@ def treasurer_dashboard(request):
         messages.error(request, "Access denied.")
         return redirect('member_dashboard')
 
-    # Sum of all approved deposits
-    total_deposits = DepositSubmission.objects.filter(status='APPROVED').aggregate(total=Sum('amount'))['total'] or 0
-
-    # Sum of other income
-    total_other_income = OtherIncome.objects.aggregate(total=Sum('amount'))['total'] or 0
-
-    # Group total cash = deposits + other income
-    group_total_cash = total_deposits + total_other_income
+    financials = group_financial_summary()
 
     # Count of all pending deposits
     pending_deposits_count = DepositSubmission.objects.filter(status='PENDING').count()
 
     # Sum of unpaid fines
-    total_unpaid_fines = Fine.objects.active().filter(is_paid=False).aggregate(total=Sum('amount'))['total'] or 0
+    total_unpaid_fines = sum(
+        (fine.outstanding_balance for fine in Fine.objects.active().exclude(status='PAID')),
+        0,
+    )
 
     # Recent deposit submissions
     recent_deposits = DepositSubmission.objects.select_related('member').order_by('-date_submitted')[:10]
 
-    # Total expenditures from each source
-    spent_from_deposits = Expenditure.objects.filter(source='DEPOSITS').aggregate(Sum('amount'))['amount__sum'] or 0
-    spent_from_income = Expenditure.objects.filter(source='INCOME').aggregate(Sum('amount'))['amount__sum'] or 0
-
-    # Final balances
-    available_deposits = total_deposits - spent_from_deposits
-    available_income = total_other_income - spent_from_income
-
     context = {
-        'group_total_cash': group_total_cash,
+        'group_total_cash': financials['available_cash'],
         'pending_deposits_count': pending_deposits_count,
         'total_unpaid_fines': total_unpaid_fines,
-        'total_other_income': total_other_income,  # ✅ Add this to use in template
+        'total_other_income': financials['total_other_income'],
         'recent_deposits': recent_deposits,
-        'available_deposits': available_deposits,
-        'available_income': available_income,
+        'available_deposits': financials['available_savings'],
+        'available_income': financials['available_income'],
+        'total_outflows': financials['total_outflows'],
     }
 
     return render(request, 'groupcore/treasurer_dashboard.html', context)
@@ -225,10 +214,14 @@ def member_dashboard(request):
     member = request.user
 
     
-    group_total_cash = DepositSubmission.objects.filter(status='APPROVED').aggregate(Sum('amount'))['amount__sum'] or 0
+    financials = group_financial_summary()
+    group_total_cash = financials['available_cash']
 
     
     user_total = DepositSubmission.objects.filter(member=member, status='APPROVED').aggregate(Sum('land_savings_amount'))['land_savings_amount__sum'] or 0
+    user_fines_paid = Fine.objects.active().filter(member=member).aggregate(
+        total=Sum('amount_paid'))['total'] or 0
+    user_total_paid = user_total + user_fines_paid
     account = member.savings_accounts.filter(is_active=True).first()
     position = savings_position(member, account)
     settings_obj = GroupSettings.objects.first()
@@ -246,6 +239,8 @@ def member_dashboard(request):
     context = {
         'group_total_cash': group_total_cash,
         'user_total': user_total,
+        'user_fines_paid': user_fines_paid,
+        'user_total_paid': user_total_paid,
         'weeks_paid': weeks_paid,
         'outstanding_fines': outstanding_fines,
         'recent_deposits': recent_deposits,
@@ -343,31 +338,27 @@ def chairman_dashboard(request):
 
     total_members = MemberProfile.objects.exclude(is_superuser=True).count()
 
-    # Sum of approved deposits amounts
-    total_deposits = DepositSubmission.objects.filter(status='APPROVED').aggregate(
-        total=Sum('amount'))['total'] or 0
-
-    # Sum of fines amounts
-    total_fines = Fine.objects.active().filter(is_paid=True).aggregate(total=Sum('amount'))['total'] or 0
+    financials = group_financial_summary()
+    total_deposits = financials['weekly_savings']
+    total_fines = financials['fine_income']
 
     total_documents = Document.objects.count()
 
-    # Sum of other incomes
-    total_income = OtherIncome.objects.aggregate(total=Sum('amount'))['total'] or 0
-
-    # Sum of expenditures
-    total_expenditures = Expenditure.objects.aggregate(total=Sum('amount'))['total'] or 0
+    total_income = financials['total_other_income']
+    total_expenditures = financials['total_outflows']
 
     total_assets = Asset.objects.count()
+    total_asset_value = financials['asset_purchases']
 
     summary_cards = [
         {'title': 'Total Members', 'count': total_members, 'color': 'success'},
-        {'title': 'Approved Deposits (UGX)', 'count': f"{total_deposits:,}", 'color': 'info'},
+        {'title': 'Weekly Savings (UGX)', 'count': f"{total_deposits:,}", 'color': 'info', 'icon': 'piggy-bank'},
         {'title': 'Fines Collected (UGX)', 'count': f"{total_fines:,}", 'color': 'danger'},
         {'title': 'Other Income (UGX)', 'count': f"{total_income:,}", 'color': 'warning'},
+        {'title': 'Available Cash (UGX)', 'count': f"{financials['available_cash']:,}", 'color': 'success', 'icon': 'wallet2'},
         {'title': 'Documents', 'count': total_documents, 'color': 'secondary'},
         {'title': 'Assets', 'count': total_assets, 'color': 'dark'},
-        {'title': 'Expenditures (UGX)', 'count': f"{total_expenditures:,}", 'color': 'primary'}
+        {'title': 'Total Outflows (UGX)', 'count': f"{total_expenditures:,}", 'color': 'primary', 'icon': 'arrow-up-right-circle'}
     ]
 
     # Weekly payment data for chart
@@ -404,6 +395,11 @@ def chairman_dashboard(request):
         "total_income": total_income,
         "total_expenditures": total_expenditures,
         "total_assets": total_assets,
+        "total_asset_value": total_asset_value,
+        "available_cash": financials['available_cash'],
+        "available_savings": financials['available_savings'],
+        "available_income": financials['available_income'],
+        "operating_expenditures": financials['operating_expenditures'],
         "weekly_status": weekly_status,
         "recent_deposits": recent_deposits,
         "recent_fines": recent_fines,

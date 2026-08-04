@@ -10,7 +10,7 @@ from django.conf import settings
 from datetime import timedelta, date, datetime
 from Assets_Expenditures.models import Asset, Expenditure
 from .forms import AddUserForm
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils.timezone import now
 import calendar
 from calendar import month_name
@@ -21,6 +21,7 @@ from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
 from django.core.paginator import Paginator
 from deposits.utils import savings_position, week_label
+from groupcore.financials import group_financial_summary
 
 # Create your views here.
 def is_chairman(user):
@@ -171,7 +172,14 @@ def chairman_fine_report(request):
         return redirect('chairman_dashboard')
 
     fines = Fine.objects.active().order_by('-date_issued')
-    return render(request, 'chairman/fine_report.html', {'fines': Paginator(fines, 20).get_page(request.GET.get('page'))})
+    total_assessed = fines.aggregate(total=Sum('amount'))['total'] or 0
+    total_paid = fines.aggregate(total=Sum('amount_paid'))['total'] or 0
+    return render(request, 'chairman/fine_report.html', {
+        'fines': Paginator(fines, 20).get_page(request.GET.get('page')),
+        'total_assessed': total_assessed,
+        'total_paid': total_paid,
+        'total_outstanding': total_assessed - total_paid,
+    })
 
 
 @login_required
@@ -191,7 +199,11 @@ def chairman_income_report(request):
         return redirect('chairman_dashboard')
 
     incomes = OtherIncome.objects.all().order_by('-date_received')
-    return render(request, 'chairman/income_report.html', {'incomes': Paginator(incomes, 20).get_page(request.GET.get('page'))})
+    total_income = incomes.aggregate(total=Sum('amount'))['total'] or 0
+    return render(request, 'chairman/income_report.html', {
+        'incomes': Paginator(incomes, 20).get_page(request.GET.get('page')),
+        'total_income': total_income,
+    })
 
 
 @login_required
@@ -223,7 +235,11 @@ def chairman_asset_report(request):
         return redirect('chairman_dashboard')
 
     assets = Asset.objects.all().order_by('-date_acquired')
-    return render(request, 'chairman/asset_report.html', {'assets': Paginator(assets, 20).get_page(request.GET.get('page'))})
+    total_assets_value = assets.aggregate(total=Sum('value'))['total'] or 0
+    return render(request, 'chairman/asset_report.html', {
+        'assets': Paginator(assets, 20).get_page(request.GET.get('page')),
+        'total_assets_value': total_assets_value,
+    })
 
 
 @login_required
@@ -233,7 +249,13 @@ def chairman_expenditure_report(request):
         return redirect('chairman_dashboard')
 
     expenditures = Expenditure.objects.all().order_by('-date_spent')
-    return render(request, 'chairman/expenditure_report.html', {'expenditures': Paginator(expenditures, 20).get_page(request.GET.get('page'))})
+    financials = group_financial_summary()
+    return render(request, 'chairman/expenditure_report.html', {
+        'expenditures': Paginator(expenditures, 20).get_page(request.GET.get('page')),
+        'operating_expenditures': financials['operating_expenditures'],
+        'asset_purchases': financials['asset_purchases'],
+        'total_outflows': financials['total_outflows'],
+    })
 
 
 from django.http import JsonResponse

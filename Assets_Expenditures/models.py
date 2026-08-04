@@ -1,13 +1,11 @@
 from django.db import models
-from incomes.models import OtherIncome
-from groupcore.models import GroupSettings
 
 # Create your models here.
 
 
 class Expenditure(models.Model):
     PURPOSE_CHOICES = [
-        ('DEPOSITS', 'Deposits Cash'),
+        ('DEPOSITS', 'Weekly Savings'),
         ('INCOME', 'Other Income'),
     ]
     description = models.TextField()

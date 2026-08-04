@@ -6,6 +6,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from deposits.models import DepositSubmission
+from fines.models import Fine
+from incomes.models import OtherIncome
+from Assets_Expenditures.models import Asset, Expenditure
 from .models import GroupSettings, MemberProfile
 
 
@@ -81,3 +84,87 @@ class MobileAppShellTests(TestCase):
         self.assertContains(response, 'images/jar_and_coins.webp')
         self.assertContains(response, 'https://wa.me/message/3XKDABIYDNBEH1')
         self.assertContains(response, 'Contact Deap Technologies on WhatsApp')
+
+
+class FinancialDashboardTests(TestCase):
+    def setUp(self):
+        GroupSettings.objects.create(
+            week_one_start=date(2025, 7, 7), weekly_contribution=20000
+        )
+        self.chairman = MemberProfile.objects.create_user(
+            username='chair', password='pw', role='CHAIRMAN'
+        )
+        self.member = MemberProfile.objects.create_user(
+            username='member-finance', password='pw', role='MEMBER'
+        )
+        self.treasurer = MemberProfile.objects.create_user(
+            username='treasurer-finance', password='pw', role='TREASURER'
+        )
+        DepositSubmission.objects.create(
+            member=self.member,
+            submitted_by=self.member,
+            starting_week=date(2025, 7, 7),
+            weeks_covered=1,
+            amount=Decimal('100000'),
+            land_savings_amount=Decimal('100000'),
+            payment_date=timezone.localdate(),
+            payment_time=timezone.localtime().time(),
+            status='APPROVED',
+        )
+        fine = Fine.objects.create(
+            member=self.member,
+            reason='Late payment',
+            amount=Decimal('50000'),
+            amount_paid=Decimal('50000'),
+            is_paid=True,
+            status='PAID',
+        )
+        OtherIncome.objects.create(
+            source='FINE', fine=fine, amount=Decimal('50000'),
+            recorded_by=self.chairman,
+        )
+        Asset.objects.create(
+            name='Phone', value=Decimal('20000'),
+            date_acquired=timezone.localdate(), source='INCOME',
+        )
+        Expenditure.objects.create(
+            description='Transport', amount=Decimal('10000'),
+            date_spent=timezone.localdate(), source='DEPOSITS',
+        )
+        self.client.force_login(self.chairman)
+
+    def test_chairman_dashboard_uses_consistent_income_and_all_outflows(self):
+        response = self.client.get(reverse('chairman_dashboard'))
+
+        self.assertEqual(response.context['total_fines'], Decimal('50000'))
+        self.assertEqual(response.context['total_income'], Decimal('50000'))
+        self.assertEqual(response.context['total_expenditures'], Decimal('30000'))
+        self.assertEqual(response.context['available_cash'], Decimal('120000'))
+        self.assertContains(response, 'My member cash flow')
+        self.assertContains(response, 'My Member Dashboard')
+
+    def test_chairman_reports_show_totals_and_asset_funding_source(self):
+        assets = self.client.get(reverse('chairman_asset_report'))
+        expenditures = self.client.get(reverse('chairman_expenditure_report'))
+        fines = self.client.get(reverse('chairman_fine_report'))
+        incomes = self.client.get(reverse('chairman_income_report'))
+
+        self.assertContains(assets, 'Total asset value')
+        self.assertContains(assets, 'Other Income')
+        self.assertEqual(expenditures.context['total_outflows'], Decimal('30000'))
+        self.assertEqual(fines.context['total_paid'], Decimal('50000'))
+        self.assertEqual(incomes.context['total_income'], Decimal('50000'))
+
+    def test_treasurer_pages_show_totals_and_asset_funding_source(self):
+        self.client.force_login(self.treasurer)
+
+        fines = self.client.get(reverse('manage_fines'))
+        incomes = self.client.get(reverse('other_income_list'))
+        assets = self.client.get(reverse('list_assets'))
+        dashboard = self.client.get(reverse('treasurer_dashboard'))
+
+        self.assertEqual(fines.context['total_paid'], Decimal('50000'))
+        self.assertEqual(incomes.context['total_income'], Decimal('50000'))
+        self.assertContains(assets, 'Money Used')
+        self.assertContains(assets, 'Other Income')
+        self.assertEqual(dashboard.context['total_outflows'], Decimal('30000'))

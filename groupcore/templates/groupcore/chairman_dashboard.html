@@ -11,17 +11,16 @@
   <!-- Summary Cards -->
   <div class="row g-3 mb-4">
     {% for card in summary_cards %}
-    <div class="col-6 col-md-3 col-lg-2">
+    <div class="col-6 col-md-4 col-xl-3">
       <div class="card metric-card h-100 text-{{ card.color }}">
         <div class="card-body text-center p-3">
           <h6 class="text-uppercase mb-1" style="font-size: 0.75rem;">
-            {% if card.title == 'Total Members' %}<i class="bi bi-people-fill me-1"></i>{% endif %}
-            {% if card.title == 'Approved Deposits' %}<i class="bi bi-check2-circle me-1"></i>{% endif %}
-            {% if card.title == 'Fines' %}<i class="bi bi-exclamation-triangle-fill me-1"></i>{% endif %}
-            {% if card.title == 'Other Income' %}<i class="bi bi-cash-stack me-1"></i>{% endif %}
-            {% if card.title == 'Documents' %}<i class="bi bi-folder-fill me-1"></i>{% endif %}
-            {% if card.title == 'Assets' %}<i class="bi bi-box-seam me-1"></i>{% endif %}
-            {% if card.title == 'Expenditures' %}<i class="bi bi-wallet2 me-1"></i>{% endif %}
+            {% if card.icon %}<i class="bi bi-{{ card.icon }} me-1"></i>
+            {% elif card.title == 'Total Members' %}<i class="bi bi-people-fill me-1"></i>
+            {% elif card.title == 'Fines Collected (UGX)' %}<i class="bi bi-exclamation-triangle-fill me-1"></i>
+            {% elif card.title == 'Other Income (UGX)' %}<i class="bi bi-cash-stack me-1"></i>
+            {% elif card.title == 'Documents' %}<i class="bi bi-folder-fill me-1"></i>
+            {% elif card.title == 'Assets' %}<i class="bi bi-box-seam me-1"></i>{% endif %}
             {{ card.title }}
           </h6>
           <h4 class="fw-normal mb-0" style="font-size: 1.2rem;">{{ card.count|intcomma }}</h4>
@@ -29,6 +28,20 @@
       </div>
     </div>
     {% endfor %}
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div><h5 class="mb-1"><i class="bi bi-wallet2 me-2"></i>Cash position</h5><p class="text-muted small mb-0">Money remaining after operating costs and asset purchases.</p></div>
+        <a href="{% url 'member_dashboard' %}" class="btn btn-outline-success"><i class="bi bi-person-square me-1"></i>My member cash flow</a>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-4"><div class="rounded-3 bg-light p-3"><div class="small text-muted">Available weekly savings</div><strong class="fs-5">UGX {{ available_savings|floatformat:0 }}</strong></div></div>
+        <div class="col-md-4"><div class="rounded-3 bg-light p-3"><div class="small text-muted">Available other income</div><strong class="fs-5">UGX {{ available_income|floatformat:0 }}</strong></div></div>
+        <div class="col-md-4"><div class="rounded-3 bg-success-subtle p-3"><div class="small text-muted">Total available cash</div><strong class="fs-5 text-success">UGX {{ available_cash|floatformat:0 }}</strong></div></div>
+      </div>
+    </div>
   </div>
 
   <!-- Recent Activities & Quick Actions -->
@@ -130,14 +143,14 @@
     new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: ['Deposits', 'Fines', 'Other Income', 'Assets', 'Expenditures'],
+        labels: ['Weekly Savings', 'Fine Income', 'Other Income', 'Asset Purchases', 'Total Outflows'],
         datasets: [{
           label: 'UGX',
           data: [
             {{ total_deposits|default:0 }},
             {{ total_fines|default:0 }},
             {{ total_income|default:0 }},
-            {{ total_assets|default:0 }},
+            {{ total_asset_value|default:0 }},
             {{ total_expenditures|default:0 }}
           ],
           backgroundColor: [

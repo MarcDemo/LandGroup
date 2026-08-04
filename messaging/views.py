@@ -12,17 +12,17 @@ User = get_user_model()
 
 @login_required
 def inbox(request):
-    messages = Paginator(
+    inbox_messages = Paginator(
         MessageRecipient.objects.filter(recipient=request.user)
         .select_related('message', 'message__sender')
         .order_by('-message__sent_at'),
         20,
     ).get_page(request.GET.get('page'))
-    return render(request, 'messaging/inbox.html', {'messages': messages})
+    return render(request, 'messaging/inbox.html', {'inbox_messages': inbox_messages})
 
 @login_required
 def sent_messages(request):
-    messages = Paginator(
+    sent_items = Paginator(
         Message.objects.filter(sender=request.user)
         .prefetch_related('recipients')
         .annotate(
@@ -36,7 +36,7 @@ def sent_messages(request):
         .order_by('-sent_at'),
         20,
     ).get_page(request.GET.get('page'))
-    return render(request, 'messaging/sent.html', {'messages': messages})
+    return render(request, 'messaging/sent.html', {'sent_items': sent_items})
 
 @login_required
 def send_message(request):

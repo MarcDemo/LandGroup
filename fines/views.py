@@ -39,8 +39,17 @@ def manage_fines(request):
         return redirect('member_dashboard')
 
     reconcile_automatic_fines()
-    fines = Paginator(ordered_for_management(), 20).get_page(request.GET.get('page'))
-    return render(request, 'fines/manage_fines.html', {'fines': fines})
+    fines_queryset = ordered_for_management()
+    active_fines = Fine.objects.active()
+    total_assessed = active_fines.aggregate(total=Sum('amount'))['total'] or 0
+    total_paid = active_fines.aggregate(total=Sum('amount_paid'))['total'] or 0
+    fines = Paginator(fines_queryset, 20).get_page(request.GET.get('page'))
+    return render(request, 'fines/manage_fines.html', {
+        'fines': fines,
+        'total_assessed': total_assessed,
+        'total_paid': total_paid,
+        'total_outstanding': total_assessed - total_paid,
+    })
 
 
 @login_required

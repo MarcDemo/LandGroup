@@ -5,6 +5,11 @@
     <div><span class="badge text-bg-danger mb-2">Treasury</span><h1 class="h3 mb-1">Fine management</h1><p class="text-muted mb-0">Review automatic candidates and track active fine balances.</p></div>
     <a class="btn btn-danger" href="{% url 'add_fine' %}"><i class="bi bi-plus-lg me-1"></i>Issue fine</a>
   </div>
+  <div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Total active fines</div><div class="h4 mb-0">UGX {{ total_assessed|floatformat:0 }}</div></div></div></div>
+    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Total collected</div><div class="h4 text-success mb-0">UGX {{ total_paid|floatformat:0 }}</div></div></div></div>
+    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Total outstanding</div><div class="h4 text-danger mb-0">UGX {{ total_outstanding|floatformat:0 }}</div></div></div></div>
+  </div>
   <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
     <thead><tr><th>Member</th><th>Reason / Week</th><th>Original</th><th>Paid</th><th>Balance</th><th>Payment</th><th>Approval</th><th>Issued / Decided by</th><th>Date</th><th>Action</th></tr></thead>
     <tbody>{% for fine in fines %}<tr>

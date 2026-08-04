@@ -1,16 +1,22 @@
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import render, redirect
 from django.contrib import messages
 from .models import OtherIncome
 from .forms import OtherIncomeForm
 from django.core.paginator import Paginator
+from django.db.models import Sum
 
 # Create your views here.
 
 @login_required
 def income_list(request):
-    incomes = Paginator(OtherIncome.objects.select_related('fine', 'recorded_by').order_by('-date_received'), 20).get_page(request.GET.get('page'))
-    return render(request, 'incomes/income_list.html', {'incomes': incomes})
+    income_queryset = OtherIncome.objects.select_related('fine', 'recorded_by').order_by('-date_received')
+    total_income = income_queryset.aggregate(total=Sum('amount'))['total'] or 0
+    incomes = Paginator(income_queryset, 20).get_page(request.GET.get('page'))
+    return render(request, 'incomes/income_list.html', {
+        'incomes': incomes,
+        'total_income': total_income,
+    })
 
 @login_required
 def add_income(request):

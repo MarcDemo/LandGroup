@@ -16,9 +16,17 @@
         <label class="form-label">Amount</label>
         {{ form.amount|add_class:"form-control" }}
       </div>
+      <div class="col-md-6">
+        <label class="form-label">Date Spent</label>
+        {{ form.date_spent|add_class:"form-control" }}
+      </div>
       <div class="col-12">
         <label class="form-label">Purpose / Description</label>
         {{ form.description|add_class:"form-control" }}
+      </div>
+      <div class="col-12">
+        <label class="form-label">Remarks</label>
+        {{ form.remarks|add_class:"form-control" }}
       </div>
     </div>
     <div class="mt-4 text-end">

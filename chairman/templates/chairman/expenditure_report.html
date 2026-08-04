@@ -2,25 +2,31 @@
 {% block content %}
 <div class="container mt-4">
   <h3 class="text-center mb-4"><i class="bi bi-receipt"></i> Expenditures Report</h3>
+  <div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Operating expenses</div><div class="h4 mb-0">UGX {{ operating_expenditures|floatformat:0 }}</div></div></div></div>
+    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Asset purchases</div><div class="h4 mb-0">UGX {{ asset_purchases|floatformat:0 }}</div></div></div></div>
+    <div class="col-md-4"><div class="card metric-card h-100 border-start border-4 border-danger"><div class="card-body"><div class="small text-muted text-uppercase">Total outflows</div><div class="h4 text-danger mb-0">UGX {{ total_outflows|floatformat:0 }}</div></div></div></div>
+  </div>
+  <p class="text-muted small">Asset acquisitions are included in total outflows and listed separately on the Assets report.</p>
   <div class="table-responsive">
     <table class="table table-bordered table-hover table-sm">
       <thead class="table-info text-center">
         <tr>
           <th>#</th>
-          <th>Item</th>
+          <th>Description</th>
           <th>Amount</th>
           <th>Date Spent</th>
-          <th>Purpose</th>
+          <th>Money Used</th>
         </tr>
       </thead>
       <tbody>
         {% for exp in expenditures %}
         <tr>
           <td>{{ forloop.counter }}</td>
-          <td>{{ exp.item }}</td>
-          <td>UGX {{ exp.amount }}</td>
+          <td>{{ exp.description }}</td>
+          <td>UGX {{ exp.amount|floatformat:0 }}</td>
           <td>{{ exp.date_spent }}</td>
-          <td>{{ exp.purpose }}</td>
+          <td>{{ exp.get_source_display }}</td>
         </tr>
         {% empty %}
         <tr><td colspan="5" class="text-center">No expenditures recorded.</td></tr>
