@@ -311,6 +311,26 @@
   .list-group-item { padding: .85rem 1rem; border-color: var(--lg-line); }
   .place-items-center { place-items: center; }
   .min-w-0 { min-width: 0; }
+  .page-loader {
+    position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center;
+    padding: 1rem; background: rgba(10, 25, 29, .54); backdrop-filter: blur(4px);
+    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .16s ease, visibility .16s ease;
+  }
+  body.page-loading { cursor: wait; }
+  body.page-loading .page-loader { opacity: 1; visibility: visible; pointer-events: all; }
+  .page-loader-card {
+    min-width: 180px; padding: 1.2rem 1.4rem; text-align: center; color: #17322f;
+    border: 1px solid rgba(255,255,255,.78); border-radius: 1rem; background: rgba(255,255,255,.96);
+    box-shadow: 0 22px 65px rgba(5,20,22,.3);
+  }
+  .page-loader-ring {
+    width: 42px; height: 42px; margin: 0 auto .75rem; border: 4px solid #dcece6;
+    border-top-color: var(--lg-brand); border-radius: 50%; animation: page-loader-spin .72s linear infinite;
+  }
+  .page-loader-label { font-size: .83rem; font-weight: 750; }
+  .page-loader-subtitle { margin-top: .15rem; color: var(--lg-muted); font-size: .7rem; }
+  @keyframes page-loader-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .page-loader-ring { animation-duration: 1.4s; } }
   #main-content > .container > table.table, #main-content > .container-fluid > table.table {
     background: #fff; border: 1px solid var(--lg-line); border-radius: .9rem; box-shadow: var(--lg-shadow); overflow: hidden;
   }
@@ -451,6 +471,13 @@
   </style>
 </head>
 <body>
+  <div class="page-loader" id="globalPageLoader" aria-hidden="true" aria-live="polite">
+    <div class="page-loader-card" role="status">
+      <div class="page-loader-ring" aria-hidden="true"></div>
+      <div class="page-loader-label" id="globalPageLoaderLabel">Please wait…</div>
+      <div class="page-loader-subtitle">Processing your request securely</div>
+    </div>
+  </div>
   <!-- Navbar -->
   <nav class="navbar navbar-expand-lg navbar-light bg-light fixed-top shadow-sm">
     <div class="container-fluid">
@@ -869,6 +896,47 @@
         wrapper.appendChild(table);
       }
     });
+
+    (() => {
+      const loader = document.getElementById('globalPageLoader');
+      const loaderLabel = document.getElementById('globalPageLoaderLabel');
+      const showLoader = (label = 'Please wait…') => {
+        loaderLabel.textContent = label;
+        loader.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('page-loading');
+      };
+      const hideLoader = () => {
+        loader.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('page-loading');
+        document.querySelectorAll('form[data-submitting="true"]').forEach(form => {
+          delete form.dataset.submitting;
+        });
+      };
+
+      document.addEventListener('submit', event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || event.defaultPrevented || form.matches('[data-no-loader]')) return;
+        if (form.dataset.submitting === 'true') {
+          event.preventDefault();
+          return;
+        }
+        form.dataset.submitting = 'true';
+        showLoader('Processing…');
+      });
+
+      document.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('a[href]');
+        if (!link || link.matches('[data-no-loader], [download], [target="_blank"]') || link.hasAttribute('data-bs-toggle') || link.hasAttribute('data-bs-dismiss')) return;
+        const href = link.getAttribute('href');
+        if (!href || href === '#' || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
+        const destination = new URL(link.href, window.location.href);
+        if (destination.origin !== window.location.origin || destination.href === window.location.href || /\/download\/|[?&]export=/i.test(destination.href)) return;
+        showLoader('Loading…');
+      });
+
+      window.addEventListener('pageshow', hideLoader);
+    })();
   </script>
   {% block scripts %}{% endblock %}
 </body>

@@ -86,11 +86,14 @@ def mark_fine_paid(request, fine_id):
     fine.amount_paid = fine.amount
     fine.status = 'PAID'
     fine.save(update_fields=['is_paid', 'amount_paid', 'status'])
-    if not OtherIncome.objects.filter(fine=fine).exists():
+    recorded_amount = OtherIncome.objects.filter(fine=fine, source='FINE').aggregate(
+        total=Sum('amount'))['total'] or 0
+    missing_income = fine.amount - recorded_amount
+    if missing_income > 0:
         OtherIncome.objects.create(
             source='FINE',
             fine=fine,
-            amount=fine.amount,
+            amount=missing_income,
             description=f"Fine payment from {fine.member.get_full_name() or fine.member.username}",
             recorded_by=request.user
         )

@@ -199,10 +199,12 @@ def chairman_income_report(request):
         return redirect('chairman_dashboard')
 
     incomes = OtherIncome.objects.all().order_by('-date_received')
-    total_income = incomes.aggregate(total=Sum('amount'))['total'] or 0
+    financials = group_financial_summary()
     return render(request, 'chairman/income_report.html', {
         'incomes': Paginator(incomes, 20).get_page(request.GET.get('page')),
-        'total_income': total_income,
+        'total_income': financials['total_other_income'],
+        'fine_income': financials['fine_income'],
+        'non_fine_income': financials['non_fine_income'],
     })
 
 

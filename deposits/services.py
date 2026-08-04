@@ -102,6 +102,17 @@ def approve_deposit(deposit_id, reviewer):
             fine.is_paid = fine.amount_paid >= fine.amount
             fine.status = 'PAID' if fine.is_paid else 'PARTIAL'
             fine.save(update_fields=['amount_paid', 'is_paid', 'status'])
+            from incomes.models import OtherIncome
+            OtherIncome.objects.create(
+                source='FINE',
+                fine=fine,
+                amount=allocation.amount,
+                description=(
+                    f"Fine payment from {fine.member.get_full_name() or fine.member.username} "
+                    f"via {deposit.transaction_reference}"
+                ),
+                recorded_by=reviewer,
+            )
 
     deposit.status = 'APPROVED'
     deposit.reviewed_by = reviewer

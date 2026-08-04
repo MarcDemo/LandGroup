@@ -4,11 +4,13 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models import Sum
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from fines.models import Fine
+from incomes.models import OtherIncome
 from groupcore.models import GroupSettings, MemberProfile
 from .forms import DepositSubmissionForm, DirectDepositForm
 from .models import DepositSubmission, FinePaymentAllocation, SavingsAccount, WeeklySavingsAllocation
@@ -185,6 +187,11 @@ class DepositAccountingTests(TestCase):
         self.assertTrue(fine.is_paid)
         self.assertEqual(fine.status, 'PAID')
         self.assertEqual(FinePaymentAllocation.objects.filter(fine=fine).count(), 2)
+        self.assertEqual(
+            OtherIncome.objects.filter(fine=fine, source='FINE').aggregate(
+                total=Sum('amount'))['total'],
+            Decimal('30000'),
+        )
 
     def test_one_deposit_can_pay_two_fines(self):
         first = Fine.objects.create(member=self.member, reason='Late week 1', amount=5000, issued_by=self.treasurer)

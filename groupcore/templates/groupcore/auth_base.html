@@ -37,6 +37,11 @@
     .btn-primary:hover, .btn-success:hover { background:#076444; border-color:#076444; }
     .messages { margin-top:1rem; }
     .messages p { padding:.7rem; border-radius:.65rem; background:#fff0ee; color:#9f2d27; font-size:.86rem; }
+    .page-loader { position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:rgba(5,20,15,.58); backdrop-filter:blur(5px); opacity:0; visibility:hidden; pointer-events:none; transition:.16s ease; }
+    body.page-loading .page-loader { opacity:1; visibility:visible; pointer-events:all; }
+    .page-loader-card { min-width:180px; padding:1.2rem 1.4rem; border-radius:1rem; background:rgba(255,255,255,.96); box-shadow:0 22px 65px rgba(5,20,15,.35); font-size:.84rem; font-weight:750; }
+    .page-loader-ring { width:42px; height:42px; margin:0 auto .75rem; border:4px solid #dcece6; border-top-color:var(--brand); border-radius:50%; animation:authLoaderSpin .72s linear infinite; }
+    @keyframes authLoaderSpin { to { transform:rotate(360deg); } }
     .auth-footer { color:rgba(255,255,255,.82); font-size:.75rem; text-align:center; margin-top:1rem; text-shadow:0 1px 4px rgba(0,0,0,.3); }
     .auth-footer a { color:inherit; text-decoration:none; display:inline-flex; align-items:center; }
     .auth-footer a:hover, .auth-footer a:focus-visible { color:#fff; text-decoration:underline; }
@@ -47,9 +52,34 @@
   {% block extra_head %}{% endblock %}
 </head>
 <body>
+  <div class="page-loader" id="globalPageLoader" aria-hidden="true" aria-live="polite"><div class="page-loader-card" role="status"><div class="page-loader-ring" aria-hidden="true"></div><div id="globalPageLoaderLabel">Please wait…</div></div></div>
   <div class="auth-slideshow" aria-hidden="true"><span class="auth-slide"></span><span class="auth-slide"></span><span class="auth-slide"></span></div>
   <main class="auth-shell"><div><section class="auth-card text-center"><div class="brand-mark"><i class="bi bi-bank2"></i></div><div class="brand-title">Land Investment Group</div><h2 class="mb-2">{% block header %}Welcome{% endblock %}</h2><p class="welcome-message mb-4">{% block subheader %}{% endblock %}</p>{% block form %}{% endblock %}<div class="messages">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div></section><div class="auth-footer"><a href="https://wa.me/message/3XKDABIYDNBEH1" target="_blank" rel="noopener" aria-label="Contact Deap Technologies on WhatsApp"><img src="{% static 'images/deaplogof.webp' %}" alt="Deap Technologies">Securely powered by Deap Technologies</a></div></div></main>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    (() => {
+      const loader = document.getElementById('globalPageLoader');
+      const label = document.getElementById('globalPageLoaderLabel');
+      const show = text => { label.textContent = text; loader.setAttribute('aria-hidden','false'); document.body.classList.add('page-loading'); };
+      const hide = () => { loader.setAttribute('aria-hidden','true'); document.body.classList.remove('page-loading'); document.querySelectorAll('form[data-submitting="true"]').forEach(form => delete form.dataset.submitting); };
+      document.addEventListener('submit', event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+        if (form.dataset.submitting === 'true') { event.preventDefault(); return; }
+        form.dataset.submitting = 'true';
+        show('Processing securely…');
+      });
+      document.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('a[href]');
+        if (!link || link.matches('[target="_blank"]')) return;
+        const href = link.getAttribute('href');
+        if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
+        show('Loading…');
+      });
+      window.addEventListener('pageshow', hide);
+    })();
+  </script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

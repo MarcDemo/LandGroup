@@ -3,11 +3,10 @@
 <div class="container py-4">
   <h2 class="mb-4 text-success"><i class="bi bi-cash-stack me-2"></i> Other Income Records</h2>
 
-  <div class="card metric-card border-start border-4 border-success mb-3">
-    <div class="card-body py-3">
-      <div class="small text-muted text-uppercase">Total other income</div>
-      <div class="h3 text-success mb-0">UGX {{ total_income|floatformat:"0" }}</div>
-    </div>
+  <div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body py-3"><div class="small text-muted text-uppercase">Fine payments</div><div class="h4 text-success mb-0">UGX {{ fine_income|floatformat:"0" }}</div></div></div></div>
+    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body py-3"><div class="small text-muted text-uppercase">Non-fine income</div><div class="h4 mb-0">UGX {{ non_fine_income|floatformat:"0" }}</div></div></div></div>
+    <div class="col-md-4"><div class="card metric-card border-start border-4 border-success h-100"><div class="card-body py-3"><div class="small text-muted text-uppercase">Total other income</div><div class="h4 text-success mb-0">UGX {{ total_income|floatformat:"0" }}</div></div></div></div>
   </div>
 
   <a href="{% url 'add_income' %}" class="btn btn-sm btn-primary mb-3">

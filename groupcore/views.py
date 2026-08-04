@@ -351,13 +351,13 @@ def chairman_dashboard(request):
     total_asset_value = financials['asset_purchases']
 
     summary_cards = [
-        {'title': 'Total Members', 'count': total_members, 'color': 'success'},
+        {'title': 'Total Members', 'count': total_members, 'color': 'success', 'icon': 'people-fill'},
         {'title': 'Weekly Savings (UGX)', 'count': f"{total_deposits:,}", 'color': 'info', 'icon': 'piggy-bank'},
-        {'title': 'Fines Collected (UGX)', 'count': f"{total_fines:,}", 'color': 'danger'},
-        {'title': 'Other Income (UGX)', 'count': f"{total_income:,}", 'color': 'warning'},
+        {'title': 'Fines Collected (UGX)', 'count': f"{total_fines:,}", 'color': 'danger', 'icon': 'receipt-cutoff'},
+        {'title': 'Other Income (UGX)', 'count': f"{total_income:,}", 'color': 'warning', 'icon': 'cash-coin'},
         {'title': 'Available Cash (UGX)', 'count': f"{financials['available_cash']:,}", 'color': 'success', 'icon': 'wallet2'},
-        {'title': 'Documents', 'count': total_documents, 'color': 'secondary'},
-        {'title': 'Assets', 'count': total_assets, 'color': 'dark'},
+        {'title': 'Documents', 'count': total_documents, 'color': 'secondary', 'icon': 'folder2-open'},
+        {'title': 'Assets', 'count': total_assets, 'color': 'dark', 'icon': 'box-seam'},
         {'title': 'Total Outflows (UGX)', 'count': f"{total_expenditures:,}", 'color': 'primary', 'icon': 'arrow-up-right-circle'}
     ]
 

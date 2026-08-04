@@ -84,6 +84,8 @@ class MobileAppShellTests(TestCase):
         self.assertContains(response, 'images/jar_and_coins.webp')
         self.assertContains(response, 'https://wa.me/message/3XKDABIYDNBEH1')
         self.assertContains(response, 'Contact Deap Technologies on WhatsApp')
+        self.assertContains(response, 'id="globalPageLoader"')
+        self.assertContains(response, 'data-submitting')
 
 
 class FinancialDashboardTests(TestCase):
@@ -140,8 +142,27 @@ class FinancialDashboardTests(TestCase):
         self.assertEqual(response.context['total_income'], Decimal('50000'))
         self.assertEqual(response.context['total_expenditures'], Decimal('30000'))
         self.assertEqual(response.context['available_cash'], Decimal('120000'))
-        self.assertContains(response, 'My member cash flow')
+        self.assertContains(response, 'My cash flow')
         self.assertContains(response, 'My Member Dashboard')
+        self.assertContains(response, 'class="chairman-hero"')
+        self.assertContains(response, 'class="page-loader"')
+
+    def test_paid_fines_are_authoritative_when_income_row_is_missing(self):
+        Fine.objects.create(
+            member=self.member,
+            reason='Paid through an older deposit',
+            amount=Decimal('40000'),
+            amount_paid=Decimal('40000'),
+            is_paid=True,
+            status='PAID',
+        )
+
+        dashboard = self.client.get(reverse('chairman_dashboard'))
+        income_report = self.client.get(reverse('chairman_income_report'))
+
+        self.assertEqual(dashboard.context['total_fines'], Decimal('90000'))
+        self.assertEqual(dashboard.context['total_income'], Decimal('90000'))
+        self.assertEqual(income_report.context['total_income'], Decimal('90000'))
 
     def test_chairman_reports_show_totals_and_asset_funding_source(self):
         assets = self.client.get(reverse('chairman_asset_report'))

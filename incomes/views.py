@@ -5,17 +5,20 @@ from .models import OtherIncome
 from .forms import OtherIncomeForm
 from django.core.paginator import Paginator
 from django.db.models import Sum
+from groupcore.financials import group_financial_summary
 
 # Create your views here.
 
 @login_required
 def income_list(request):
     income_queryset = OtherIncome.objects.select_related('fine', 'recorded_by').order_by('-date_received')
-    total_income = income_queryset.aggregate(total=Sum('amount'))['total'] or 0
+    financials = group_financial_summary()
     incomes = Paginator(income_queryset, 20).get_page(request.GET.get('page'))
     return render(request, 'incomes/income_list.html', {
         'incomes': incomes,
-        'total_income': total_income,
+        'total_income': financials['total_other_income'],
+        'fine_income': financials['fine_income'],
+        'non_fine_income': financials['non_fine_income'],
     })
 
 @login_required
