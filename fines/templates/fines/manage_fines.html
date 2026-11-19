@@ -1,34 +1,98 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="container-fluid py-3">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-    <div><span class="badge text-bg-danger mb-2">Treasury</span><h1 class="h3 mb-1">Fine management</h1><p class="text-muted mb-0">Review automatic candidates and track active fine balances.</p></div>
-    <a class="btn btn-danger" href="{% url 'add_fine' %}"><i class="bi bi-plus-lg me-1"></i>Issue fine</a>
-  </div>
-  <div class="row g-3 mb-4">
-    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Total active fines</div><div class="h4 mb-0">UGX {{ total_assessed|floatformat:0 }}</div></div></div></div>
-    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Total collected</div><div class="h4 text-success mb-0">UGX {{ total_paid|floatformat:0 }}</div></div></div></div>
-    <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="small text-muted text-uppercase">Total outstanding</div><div class="h4 text-danger mb-0">UGX {{ total_outstanding|floatformat:0 }}</div></div></div></div>
-  </div>
-  <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Member</th><th>Reason / Week</th><th>Submission evidence</th><th>Original</th><th>Paid</th><th>Balance</th><th>Payment</th><th>Approval</th><th>Issued / Decided by</th><th>Date</th><th>Action</th></tr></thead>
-    <tbody>{% for fine in fines %}<tr>
-      <td><strong>{{ fine.member.get_full_name|default:fine.member.username }}</strong></td>
-      <td>{{ fine.reason }}{% if fine.affected_week %}<div class="small text-muted">Week starting {{ fine.affected_week|date:'M d, Y' }}</div>{% endif %}</td>
-      <td>{% if fine.evidence_deadline %}<div class="small">Deadline: {{ fine.evidence_deadline|date:'Y-m-d H:i T' }}</div>{% endif %}{% if fine.evidence_submission %}<strong>{{ fine.evidence_submission.transaction_reference|default:'Deposit' }}</strong><div class="small">Submitted: {{ fine.evidence_submission.date_submitted|date:'Y-m-d H:i T' }}</div>{% endif %}<div class="small text-muted">{{ fine.evidence_note|default:'Not applicable' }}</div></td>
-      <td>UGX {{ fine.amount|floatformat:0 }}</td><td>UGX {{ fine.amount_paid|floatformat:0 }}</td><td><strong>UGX {{ fine.outstanding_balance|floatformat:0 }}</strong></td>
-      <td><span class="badge {% if fine.status == 'PAID' %}text-bg-success{% elif fine.status == 'PARTIAL' %}text-bg-warning{% else %}text-bg-danger{% endif %}">{{ fine.get_status_display }}</span></td>
-      <td><span class="badge {% if fine.approval_status == 'ACTIVE' %}text-bg-success{% elif fine.approval_status == 'DISMISSED' %}text-bg-secondary{% else %}text-bg-warning{% endif %}">{{ fine.get_approval_status_display }}</span><div class="small text-muted">{{ fine.get_origin_display }}</div></td>
-      <td>{% if fine.decided_by %}{{ fine.decided_by.get_full_name|default:fine.decided_by.username }}{% elif fine.issued_by %}{{ fine.issued_by.get_full_name|default:fine.issued_by.username }}{% else %}System{% endif %}{% if fine.decision_comment %}<div class="small text-muted">{{ fine.decision_comment }}</div>{% endif %}</td>
-      <td>{{ fine.date_issued|date:'M d, Y' }}{% if fine.decision_at %}<div class="small text-muted">Decided {{ fine.decision_at|date:'M d, Y H:i' }}</div>{% endif %}</td>
-      <td>{% if fine.approval_status == 'PENDING' %}
-        <form method="post" action="{% url 'activate_fine' fine.id %}" class="mb-1">{% csrf_token %}<input class="form-control form-control-sm mb-1" name="comment" placeholder="Approval comment"><button class="btn btn-sm btn-success w-100">Activate</button></form>
-        <form method="post" action="{% url 'dismiss_fine' fine.id %}" onsubmit="return confirm('Dismiss this fine candidate?')">{% csrf_token %}<input class="form-control form-control-sm mb-1" name="comment" placeholder="Dismissal reason"><button class="btn btn-sm btn-outline-danger w-100">Dismiss</button></form>
-      {% elif fine.approval_status == 'ACTIVE' and not fine.is_paid %}
-        <form method="post" action="{% url 'mark_fine_paid' fine.id %}" onsubmit="return confirm('Mark the full outstanding balance as paid?')">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Mark paid</button></form>
-      {% else %}<span class="text-muted small">No action</span>{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="11" class="text-center text-muted py-5"><i class="bi bi-receipt fs-2 d-block mb-2"></i>No fines recorded.</td></tr>{% endfor %}</tbody>
-  </table></div></div>
+<div class="container-fluid py-3 fine-management-page">
+  <header class="fine-page-header">
+    <div>
+      <div class="fine-eyebrow">Treasury controls</div>
+      <h1>Fine management</h1>
+      <p>Review system-generated candidates, verify submission evidence, and manage active balances.</p>
+    </div>
+    <a class="btn btn-danger fine-issue-button" href="{% url 'add_fine' %}">
+      <i class="bi bi-plus-lg" aria-hidden="true"></i> Issue fine
+    </a>
+  </header>
+
+  <section class="fine-summary" aria-label="Fine totals">
+    <div class="fine-summary-item"><span>Active fines</span><strong>UGX {{ total_assessed|floatformat:0 }}</strong></div>
+    <div class="fine-summary-item fine-summary-item--positive"><span>Total collected</span><strong>UGX {{ total_paid|floatformat:0 }}</strong></div>
+    <div class="fine-summary-item fine-summary-item--danger"><span>Outstanding</span><strong>UGX {{ total_outstanding|floatformat:0 }}</strong></div>
+  </section>
+
+  <section class="fine-review-list" aria-label="Fine records">
+    {% for fine in fines %}
+    <article class="fine-review-card fine-review-card--{{ fine.approval_status|lower }}">
+      <header class="fine-review-card-header">
+        <div class="fine-member">
+          <span class="fine-member-icon" aria-hidden="true"><i class="bi bi-person"></i></span>
+          <div><span class="fine-field-label">Member</span><h2>{{ fine.member.get_full_name|default:fine.member.username }}</h2></div>
+        </div>
+        <div class="fine-statuses">
+          <span class="fine-status {% if fine.status == 'PAID' %}fine-status--success{% elif fine.status == 'PARTIAL' %}fine-status--warning{% else %}fine-status--danger{% endif %}">{{ fine.get_status_display }}</span>
+          <span class="fine-status {% if fine.approval_status == 'ACTIVE' %}fine-status--success{% elif fine.approval_status == 'DISMISSED' %}fine-status--neutral{% else %}fine-status--warning{% endif %}">{{ fine.get_approval_status_display }}</span>
+        </div>
+      </header>
+
+      <div class="fine-review-grid">
+        <section class="fine-review-section">
+          <span class="fine-field-label">Reason and affected week</span>
+          <p class="fine-reason">{{ fine.reason }}</p>
+          {% if fine.affected_week %}<div class="fine-inline-meta"><i class="bi bi-calendar3" aria-hidden="true"></i> Week starting {{ fine.affected_week|date:'M d, Y' }}</div>{% endif %}
+        </section>
+
+        <section class="fine-review-section fine-evidence">
+          <span class="fine-field-label">Submission evidence</span>
+          {% if fine.evidence_deadline %}<div class="fine-evidence-row"><i class="bi bi-clock" aria-hidden="true"></i><div><span>Deadline</span><strong>{{ fine.evidence_deadline|date:'M d, Y · H:i T' }}</strong></div></div>{% endif %}
+          {% if fine.evidence_submission %}<div class="fine-evidence-row"><i class="bi bi-receipt" aria-hidden="true"></i><div><span>Submission</span><strong class="fine-reference">{{ fine.evidence_submission.transaction_reference|default:'Deposit' }}</strong><small>{{ fine.evidence_submission.date_submitted|date:'M d, Y · H:i T' }}</small></div></div>{% endif %}
+          <p class="fine-evidence-note">{{ fine.evidence_note|default:'No submission evidence applies to this manual fine.' }}</p>
+        </section>
+
+        <section class="fine-review-section">
+          <span class="fine-field-label">Amount summary</span>
+          <dl class="fine-money-list">
+            <div><dt>Original</dt><dd>UGX {{ fine.amount|floatformat:0 }}</dd></div>
+            <div><dt>Paid</dt><dd>UGX {{ fine.amount_paid|floatformat:0 }}</dd></div>
+            <div class="fine-money-balance"><dt>Balance</dt><dd>UGX {{ fine.outstanding_balance|floatformat:0 }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="fine-review-section">
+          <span class="fine-field-label">Decision history</span>
+          <dl class="fine-audit-list">
+            <div><dt>Origin</dt><dd>{{ fine.get_origin_display }}</dd></div>
+            <div><dt>Issued</dt><dd>{{ fine.date_issued|date:'M d, Y' }}</dd></div>
+            <div><dt>Handled by</dt><dd>{% if fine.decided_by %}{{ fine.decided_by.get_full_name|default:fine.decided_by.username }}{% elif fine.issued_by %}{{ fine.issued_by.get_full_name|default:fine.issued_by.username }}{% else %}System{% endif %}</dd></div>
+            {% if fine.decision_at %}<div><dt>Decision date</dt><dd>{{ fine.decision_at|date:'M d, Y · H:i' }}</dd></div>{% endif %}
+          </dl>
+          {% if fine.decision_comment %}<p class="fine-decision-note">{{ fine.decision_comment }}</p>{% endif %}
+        </section>
+      </div>
+
+      <footer class="fine-review-actions">
+        {% if fine.approval_status == 'PENDING' %}
+        <div class="fine-action-copy"><strong>Review required</strong><span>Confirm the evidence before activating or dismissing this candidate.</span></div>
+        <div class="fine-action-forms">
+          <form method="post" action="{% url 'activate_fine' fine.id %}" class="fine-action-form">
+            {% csrf_token %}<label class="visually-hidden" for="approve-comment-{{ fine.id }}">Approval comment</label><input id="approve-comment-{{ fine.id }}" class="form-control form-control-sm" name="comment" placeholder="Approval comment"><button class="btn btn-sm btn-success"><i class="bi bi-check2" aria-hidden="true"></i> Activate</button>
+          </form>
+          <form method="post" action="{% url 'dismiss_fine' fine.id %}" class="fine-action-form" onsubmit="return confirm('Dismiss this fine candidate?')">
+            {% csrf_token %}<label class="visually-hidden" for="dismiss-comment-{{ fine.id }}">Dismissal reason</label><input id="dismiss-comment-{{ fine.id }}" class="form-control form-control-sm" name="comment" placeholder="Dismissal reason"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg" aria-hidden="true"></i> Dismiss</button>
+          </form>
+        </div>
+        {% elif fine.approval_status == 'ACTIVE' and not fine.is_paid %}
+        <div class="fine-action-copy"><strong>Outstanding balance</strong><span>Record payment only after confirming the full balance was received.</span></div>
+        <form method="post" action="{% url 'mark_fine_paid' fine.id %}" onsubmit="return confirm('Mark the full outstanding balance as paid?')">
+          {% csrf_token %}<button class="btn btn-sm btn-outline-success"><i class="bi bi-check-circle" aria-hidden="true"></i> Mark fully paid</button>
+        </form>
+        {% else %}
+        <div class="fine-action-copy"><strong>Review complete</strong><span>No further action is required for this record.</span></div>
+        {% endif %}
+      </footer>
+    </article>
+    {% empty %}
+    <div class="fine-empty-state"><span><i class="bi bi-receipt" aria-hidden="true"></i></span><h2>No fines recorded</h2><p>New automatic candidates and manually issued fines will appear here.</p></div>
+    {% endfor %}
+  </section>
+
   {% include 'includes/pagination.html' with page_obj=fines %}
 </div>
 {% endblock %}
