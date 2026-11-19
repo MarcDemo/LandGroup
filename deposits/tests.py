@@ -429,6 +429,24 @@ class DepositViewTests(DepositAccountingTests):
         self.assertContains(response, 'Paid from mobile money')
         self.assertContains(response, 'Please confirm.')
 
+    def test_deposit_views_and_exports_show_system_submission_timestamp(self):
+        deposit = self.deposit(land=20000, reference='TIMESTAMPED')
+        approve_deposit(deposit.id, self.treasurer)
+
+        self.client.force_login(self.treasurer)
+        manage_response = self.client.get(reverse('manage_deposits'))
+        report_response = self.client.get(
+            reverse('download_member_report', args=[self.member.id, 'csv'])
+        )
+        self.assertContains(manage_response, 'Submitted:')
+        self.assertIn('Submitted at', report_response.content.decode())
+
+        self.client.force_login(self.member)
+        history_response = self.client.get(reverse('my_contributions'))
+        own_export = self.client.get(reverse('download_my_contributions', args=['csv']))
+        self.assertContains(history_response, 'Submitted:')
+        self.assertIn('Submitted at', own_export.content.decode())
+
     def test_current_week_status_separates_paid_and_unpaid_members(self):
         unpaid = MemberProfile.objects.create_user(username='unpaid', password='pw')
         approve_deposit(self.deposit(land=80000).id, self.treasurer)

@@ -168,8 +168,8 @@ LOGIN_URL = '/'
 LOGIN_REDIRECT_URL = '/member/dashboard/'
 LOGOUT_REDIRECT_URL = '/'
 
-# Session expires after 2 minutes (120 seconds) of inactivity
-SESSION_COOKIE_AGE = 120
+# Session expires after 3 minutes (180 seconds) of inactivity
+SESSION_COOKIE_AGE = 180
 
 # Expire session on browser close (optional but recommended)
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True

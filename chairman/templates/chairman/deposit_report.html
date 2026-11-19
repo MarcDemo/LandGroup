@@ -49,6 +49,7 @@
           <th>Amount</th>
           <th>Payment Date</th>
           <th>Payment time</th>
+          <th>Submitted at</th>
           <th>Status</th>
         </tr>
       </thead>
@@ -60,10 +61,11 @@
           <td>UGX {{ deposit.amount }}</td>
           <td>{{ deposit.payment_date }}</td>
           <td>{{ deposit.payment_time }}</td>
+          <td>{{ deposit.date_submitted|date:'Y-m-d H:i T' }}</td>
           <td>{{ deposit.status }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center">No deposits found.</td></tr>
+        <tr><td colspan="7" class="text-center">No deposits found.</td></tr>
         {% endfor %}
       </tbody>
     </table>

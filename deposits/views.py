@@ -31,6 +31,10 @@ from .utils import savings_position, week_label
 MONTHS = [(f'{i:02d}', datetime(2000, i, 1).strftime('%B')) for i in range(1, 13)]
 
 
+def _local_timestamp(value):
+    return timezone.localtime(value).strftime('%Y-%m-%d %H:%M %Z') if value else '-'
+
+
 def _page(request, queryset, size=20):
     return Paginator(queryset, size).get_page(request.GET.get('page'))
 
@@ -137,11 +141,11 @@ def my_contributions(request):
 @login_required
 def download_my_contributions(request, format):
     deposits = _member_deposits(request, request.user)
-    headers = ['Transaction date', 'Reference', 'Account', 'Category', 'Land Savings', 'Fine Payment', 'Total', 'Status', 'Approved by', 'Approval date', 'Rejection reason']
-    rows = [[d.payment_date, d.transaction_reference or '-', d.savings_account.account_number if d.savings_account else '-',
+    headers = ['Payment date', 'Payment time', 'Submitted at', 'Reference', 'Account', 'Category', 'Land Savings', 'Fine Payment', 'Total', 'Status', 'Approved by', 'Review date', 'Rejection reason']
+    rows = [[d.payment_date, d.payment_time.strftime('%H:%M') if d.payment_time else '-', _local_timestamp(d.date_submitted), d.transaction_reference or '-', d.savings_account.account_number if d.savings_account else '-',
              d.categories_display, d.land_savings_amount, d.fine_payment_amount, d.amount, d.get_status_display(),
              d.reviewed_by.get_full_name() or d.reviewed_by.username if d.reviewed_by else '-',
-             d.date_reviewed.strftime('%Y-%m-%d') if d.date_reviewed else '-', d.review_comment or '-'] for d in deposits]
+             _local_timestamp(d.date_reviewed), d.review_comment or '-'] for d in deposits]
     return _export(format, f'{request.user.username}-contributions', 'My Contribution History', headers, rows)
 
 
@@ -206,9 +210,11 @@ def download_member_report(request, member_id, format):
     if not request.user.is_treasurer(): return redirect('member_dashboard')
     member = get_object_or_404(MemberProfile, id=member_id)
     deposits = DepositSubmission.objects.filter(member=member, status='APPROVED').order_by('payment_date')
-    headers = ['Date', 'Reference', 'Land Savings', 'Fine Payment', 'Total', 'Approved by']
-    rows = [[d.payment_date, d.transaction_reference or '-', d.land_savings_amount, d.fine_payment_amount, d.amount,
-             d.reviewed_by.get_full_name() or d.reviewed_by.username if d.reviewed_by else '-'] for d in deposits]
+    headers = ['Payment date', 'Payment time', 'Submitted at', 'Reference', 'Land Savings', 'Fine Payment', 'Total', 'Approved by', 'Approved at']
+    rows = [[d.payment_date, d.payment_time.strftime('%H:%M') if d.payment_time else '-', _local_timestamp(d.date_submitted),
+             d.transaction_reference or '-', d.land_savings_amount, d.fine_payment_amount, d.amount,
+             d.reviewed_by.get_full_name() or d.reviewed_by.username if d.reviewed_by else '-',
+             _local_timestamp(d.date_reviewed)] for d in deposits]
     return _export(format, f'{member.username}-report', f'Contribution Report: {member.get_full_name() or member.username}', headers, rows)
 
 
@@ -216,9 +222,11 @@ def download_member_report(request, member_id, format):
 def download_all_reports(request, format):
     if not request.user.is_treasurer(): return redirect('member_dashboard')
     deposits = DepositSubmission.objects.filter(status='APPROVED').select_related('member', 'reviewed_by').order_by('member', 'payment_date')
-    headers = ['Member', 'Date', 'Reference', 'Land Savings', 'Fine Payment', 'Total', 'Approved by']
-    rows = [[d.member.get_full_name() or d.member.username, d.payment_date, d.transaction_reference or '-', d.land_savings_amount,
-             d.fine_payment_amount, d.amount, d.reviewed_by.username if d.reviewed_by else '-'] for d in deposits]
+    headers = ['Member', 'Payment date', 'Payment time', 'Submitted at', 'Reference', 'Land Savings', 'Fine Payment', 'Total', 'Approved by', 'Approved at']
+    rows = [[d.member.get_full_name() or d.member.username, d.payment_date,
+             d.payment_time.strftime('%H:%M') if d.payment_time else '-', _local_timestamp(d.date_submitted),
+             d.transaction_reference or '-', d.land_savings_amount, d.fine_payment_amount, d.amount,
+             d.reviewed_by.username if d.reviewed_by else '-', _local_timestamp(d.date_reviewed)] for d in deposits]
     return _export(format, 'all-member-reports', 'All Member Contributions', headers, rows)
 
 

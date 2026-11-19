@@ -122,7 +122,7 @@ class AutomaticFineTests(TestCase):
         self.assertFalse(self.member_candidates().exists())
 
     def test_on_time_pending_defers_then_rejection_creates_missed_candidate(self):
-        deposit = self.deposit(submitted_at=self.deadline - timedelta(hours=1))
+        deposit = self.deposit(amount=80000, submitted_at=self.deadline - timedelta(hours=1))
         reconcile_automatic_fines(now=self.after_deadline)
         self.assertFalse(self.member_candidates().exists())
 
@@ -162,6 +162,56 @@ class AutomaticFineTests(TestCase):
         candidate.refresh_from_db()
         self.assertIn('Late', candidate.reason)
         self.assertEqual(self.member_candidates().count(), 1)
+
+    def test_pending_candidate_is_auto_dismissed_when_timely_allocation_appears(self):
+        candidate = Fine.objects.create(
+            member=self.member, amount=5000, reason='Missed Land Savings deadline',
+            origin='AUTOMATIC', approval_status='PENDING', affected_week=self.period,
+        )
+        deposit = self.deposit(
+            amount=80000, submitted_at=self.deadline - timedelta(hours=1),
+            reference='TIMELY-EVIDENCE',
+        )
+        approve_deposit(deposit.pk, self.treasurer)
+
+        reconcile_automatic_fines(now=self.after_deadline)
+
+        candidate.refresh_from_db()
+        self.assertEqual(candidate.approval_status, 'DISMISSED')
+        self.assertIsNotNone(candidate.decision_at)
+        self.assertIn('Automatically dismissed', candidate.decision_comment)
+
+    def test_active_candidate_is_not_auto_dismissed(self):
+        candidate = Fine.objects.create(
+            member=self.member, amount=5000, reason='Missed Land Savings deadline',
+            origin='AUTOMATIC', approval_status='ACTIVE', affected_week=self.period,
+        )
+        deposit = self.deposit(
+            amount=80000, submitted_at=self.deadline - timedelta(hours=1),
+            reference='ACTIVE-TIMELY-EVIDENCE',
+        )
+        approve_deposit(deposit.pk, self.treasurer)
+
+        reconcile_automatic_fines(now=self.after_deadline)
+
+        candidate.refresh_from_db()
+        self.assertEqual(candidate.approval_status, 'ACTIVE')
+
+    def test_activation_waits_for_timely_pending_money_that_can_reach_week(self):
+        candidate = Fine.objects.create(
+            member=self.member, amount=5000, reason='Missed Land Savings deadline',
+            origin='AUTOMATIC', approval_status='PENDING', affected_week=self.period,
+        )
+        self.deposit(
+            amount=80000, submitted_at=self.deadline - timedelta(hours=1),
+            reference='PENDING-TIMELY-EVIDENCE',
+        )
+
+        with self.assertRaisesMessage(ValidationError, 'Review the member'):
+            decide_automatic_fine(candidate.pk, self.treasurer, 'ACTIVE')
+
+        candidate.refresh_from_db()
+        self.assertEqual(candidate.approval_status, 'PENDING')
 
     def test_inactive_and_superuser_accounts_are_excluded(self):
         inactive = MemberProfile.objects.create_user(username='inactive', is_active=False)

@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib.auth.decorators import login_required, user_passes_test
 from deposits.models import DepositSubmission
 from fines.models import Fine
+from fines.services import attach_submission_evidence
 from documents.models import Document
 from incomes.models import OtherIncome
 from django.conf import settings
@@ -11,7 +12,7 @@ from datetime import timedelta, date, datetime
 from Assets_Expenditures.models import Asset, Expenditure
 from .forms import AddUserForm
 from django.db.models import Q, Sum
-from django.utils.timezone import now
+from django.utils import timezone
 import calendar
 from calendar import month_name
 from django.http import HttpResponse
@@ -126,7 +127,7 @@ def chairman_deposit_report(request):
         ]
 
         # Table header
-        data = [['#', 'Member', 'Amount (UGX)', 'Payment Date', 'Payment Time', 'Status']]
+        data = [['#', 'Member', 'Amount (UGX)', 'Payment Date', 'Payment Time', 'Submitted At', 'Status']]
 
         # Table rows
         for i, dep in enumerate(export_qs, 1):
@@ -136,11 +137,12 @@ def chairman_deposit_report(request):
                 f"{dep.amount:,.0f}",
                 dep.payment_date.strftime('%Y-%m-%d') if dep.payment_date else '-',
                 dep.payment_time.strftime('%H:%M') if dep.payment_time else '-',
+                timezone.localtime(dep.date_submitted).strftime('%Y-%m-%d %H:%M %Z'),
                 dep.status
             ])
 
         # Table styling
-        table = Table(data, colWidths=[30, 100, 80, 90, 90, 80])
+        table = Table(data, colWidths=[24, 80, 70, 70, 60, 110, 60])
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#4CAF50")),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -174,8 +176,10 @@ def chairman_fine_report(request):
     fines = Fine.objects.active().order_by('-date_issued')
     total_assessed = fines.aggregate(total=Sum('amount'))['total'] or 0
     total_paid = fines.aggregate(total=Sum('amount_paid'))['total'] or 0
+    fines_page = Paginator(fines, 20).get_page(request.GET.get('page'))
+    attach_submission_evidence(fines_page)
     return render(request, 'chairman/fine_report.html', {
-        'fines': Paginator(fines, 20).get_page(request.GET.get('page')),
+        'fines': fines_page,
         'total_assessed': total_assessed,
         'total_paid': total_paid,
         'total_outstanding': total_assessed - total_paid,

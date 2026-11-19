@@ -14,6 +14,7 @@
           <th>#</th>
           <th>Member</th>
           <th>Reason</th>
+          <th>Submission Evidence</th>
           <th>Amount</th>
           <th>Paid</th>
           <th>Balance</th>
@@ -27,6 +28,7 @@
           <td>{{ forloop.counter }}</td>
           <td>{{ fine.member.username }}</td>
           <td>{{ fine.reason }}</td>
+          <td>{% if fine.evidence_deadline %}<div class="small">Deadline: {{ fine.evidence_deadline|date:'Y-m-d H:i T' }}</div>{% endif %}{% if fine.evidence_submission %}<strong>{{ fine.evidence_submission.transaction_reference|default:'Deposit' }}</strong><div class="small">Submitted: {{ fine.evidence_submission.date_submitted|date:'Y-m-d H:i T' }}</div>{% endif %}<div class="small text-muted">{{ fine.evidence_note|default:'Not applicable' }}</div></td>
           <td>UGX {{ fine.amount }}</td>
           <td>UGX {{ fine.amount_paid|floatformat:0 }}</td>
           <td>UGX {{ fine.outstanding_balance|floatformat:0 }}</td>
@@ -34,7 +36,7 @@
           <td>{{ fine.status }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="text-center">No fines recorded.</td></tr>
+        <tr><td colspan="9" class="text-center">No fines recorded.</td></tr>
         {% endfor %}
       </tbody>
     </table>
