@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -34,32 +34,45 @@ def save_fine_allocations(deposit, allocations):
 
 
 def allocate_land_savings(deposit, settings_obj):
-    remaining = deposit.land_savings_amount
-    if remaining <= 0:
+    amount = deposit.land_savings_amount
+    if not amount:
         return
-    account = deposit.savings_account or get_or_create_account(deposit.member)
-    deposit.savings_account = account
     rate = settings_obj.weekly_contribution
+    if rate <= 0:
+        raise ValidationError('Configure a positive weekly savings rate before approval.')
+    if amount < 0 or amount % rate:
+        raise ValidationError(f'Land Savings must be a multiple of UGX {rate:,.0f}.')
+    account = deposit.savings_account or get_or_create_account(deposit.member)
+    if account.member_id != deposit.member_id:
+        raise ValidationError('The savings account must belong to the member.')
+    deposit.savings_account = account
+    totals = dict(WeeklySavingsAllocation.objects.filter(
+        savings_account=account, deposit__status='APPROVED',
+    ).order_by().values_list('week_start').annotate(total=Sum('amount')))
+    if any(total < rate for total in totals.values()):
+        raise ValidationError('This account has an existing partial savings balance. Reconcile it before approving new Land Savings.')
+
     week_start = settings_obj.week_one_start
-    while remaining > 0:
-        paid = WeeklySavingsAllocation.objects.filter(
-            savings_account=account, week_start=week_start
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        due = max(rate - paid, Decimal('0'))
-        if due:
-            allocated = min(remaining, due)
-            WeeklySavingsAllocation.objects.create(
+    weeks = int(amount // rate)
+    allocations = []
+    while len(allocations) < weeks:
+        if week_start not in totals:
+            allocations.append(WeeklySavingsAllocation(
                 deposit=deposit, savings_account=account,
-                week_start=week_start, amount=allocated,
-            )
-            remaining -= allocated
+                week_start=week_start, amount=rate,
+            ))
+            if len(allocations) == weeks:
+                break
+        if (date.max - week_start).days < 7:
+            raise ValidationError('This deposit would extend past the supported savings calendar.')
         week_start += timedelta(weeks=1)
-    deposit.starting_week = deposit.weekly_allocations.order_by('week_start').first().week_start
-    deposit.weeks_covered = deposit.weekly_allocations.filter(amount=rate).count()
+    WeeklySavingsAllocation.objects.bulk_create(allocations)
+    deposit.starting_week = allocations[0].week_start
+    deposit.weeks_covered = weeks
 
 
 @transaction.atomic
-def approve_deposit(deposit_id, reviewer):
+def approve_deposit(deposit_id, reviewer, comment=None):
     deposit = DepositSubmission.objects.select_for_update().get(pk=deposit_id)
     if deposit.status != 'PENDING':
         raise ValidationError('This deposit has already been reviewed.')
@@ -115,6 +128,8 @@ def approve_deposit(deposit_id, reviewer):
             )
 
     deposit.status = 'APPROVED'
+    if comment is not None:
+        deposit.review_comment = comment
     deposit.reviewed_by = reviewer
     deposit.date_reviewed = timezone.now()
     deposit.save()

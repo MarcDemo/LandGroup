@@ -2,17 +2,18 @@ from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.db.models import F
 
 from fines.models import Fine
-from groupcore.models import MemberProfile
+from groupcore.models import GroupSettings, MemberProfile
 from .models import DepositSubmission, SavingsAccount
 
 
 class DepositSubmissionForm(forms.ModelForm):
     include_land_savings = forms.BooleanField(required=False, label='Land Savings')
     include_fine_payment = forms.BooleanField(required=False, label='Fine Payment')
-    land_savings_amount = forms.DecimalField(required=False, min_value=Decimal('0.01'), decimal_places=2)
+    savings_weeks = forms.IntegerField(label='Savings weeks', required=False, min_value=1)
     fine_payment_amount = forms.DecimalField(required=False, min_value=Decimal('0.01'), decimal_places=2)
     selected_fines = forms.ModelMultipleChoiceField(
         queryset=Fine.objects.none(), required=False,
@@ -26,7 +27,7 @@ class DepositSubmissionForm(forms.ModelForm):
         model = DepositSubmission
         fields = [
             'savings_account', 'payment_date', 'payment_time', 'proof', 'remarks',
-            'include_land_savings', 'land_savings_amount', 'include_fine_payment',
+            'include_land_savings', 'savings_weeks', 'include_fine_payment',
             'fine_payment_amount', 'selected_fines',
         ]
 
@@ -38,8 +39,14 @@ class DepositSubmissionForm(forms.ModelForm):
             return []
         return list(value) if isinstance(value, (list, tuple)) else [str(value)]
 
-    def __init__(self, *args, member=None, hide_fine_fields_without_balance=True, **kwargs):
+    def __init__(self, *args, member=None, group_settings=None, hide_fine_fields_without_balance=True, **kwargs):
         super().__init__(*args, **kwargs)
+        settings_obj = group_settings or GroupSettings.objects.first()
+        self.weekly_rate = settings_obj.weekly_contribution if settings_obj else Decimal('0')
+        if self.weekly_rate > 0:
+            max_weeks = int(Decimal('99999999.99') // self.weekly_rate)
+            self.fields['savings_weeks'].max_value = max_weeks
+            self.fields['savings_weeks'].validators.append(MaxValueValidator(max_weeks))
         if member is None and self.data.get('member'):
             member = MemberProfile.objects.filter(pk=self.data.get('member')).first()
         self.member = member
@@ -126,9 +133,7 @@ class DepositSubmissionForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        land = data.get('land_savings_amount') or Decimal('0')
-        if data.get('include_land_savings') != bool(land):
-            self.add_error('land_savings_amount', 'Enter an amount when Land Savings is selected.')
+        land = self._clean_savings(data, data.get('include_land_savings'))
 
         fine = Decimal('0')
         if 'fine_payment_amount' in self.fields:
@@ -138,8 +143,26 @@ class DepositSubmissionForm(forms.ModelForm):
             fine = self._clean_fine_allocations(data, self.member)
         if land + fine <= 0:
             raise ValidationError('Select at least one category and enter an amount.')
-        data['calculated_total'] = land + fine
+        self._set_total(data, land, fine)
         return data
+
+    def _clean_savings(self, data, selected):
+        weeks = data.get('savings_weeks')
+        if selected and not weeks and 'savings_weeks' not in self.errors:
+            self.add_error('savings_weeks', 'Select at least one savings week.')
+        if not selected or not weeks:
+            return Decimal('0')
+        if self.weekly_rate <= 0:
+            self.add_error('savings_weeks', 'Ask the Treasurer to configure the weekly savings rate.')
+            return Decimal('0')
+        return weeks * self.weekly_rate
+
+    def _set_total(self, data, land, fine):
+        total = land + fine
+        if total > Decimal('99999999.99'):
+            raise ValidationError('The deposit total exceeds the maximum amount.')
+        data['land_savings_amount'] = land
+        data['calculated_total'] = total
 
 
 class DirectDepositForm(DepositSubmissionForm):
@@ -149,20 +172,18 @@ class DirectDepositForm(DepositSubmissionForm):
     class Meta(DepositSubmissionForm.Meta):
         fields = [
             'member', 'savings_account', 'payment_date', 'payment_time', 'proof',
-            'remarks', 'land_savings_amount', 'fine_payment_amount', 'selected_fines',
+            'remarks', 'savings_weeks', 'fine_payment_amount', 'selected_fines',
         ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, hide_fine_fields_without_balance=False, **kwargs)
         self.fields.pop('include_land_savings', None)
         self.fields.pop('include_fine_payment', None)
-        self.fields['land_savings_amount'].label = 'Land Savings amount'
-        self.fields['land_savings_amount'].help_text = 'Enter only if this direct deposit includes Land Savings.'
         self.fields['fine_payment_amount'].label = 'Fine payment amount (optional)'
         self.direct_fields = [
             self[name] for name in (
                 'member', 'savings_account', 'payment_date', 'payment_time', 'proof',
-                'remarks', 'land_savings_amount', 'fine_payment_amount',
+                'remarks', 'savings_weeks', 'fine_payment_amount',
             )
         ]
 
@@ -170,11 +191,11 @@ class DirectDepositForm(DepositSubmissionForm):
         data = forms.ModelForm.clean(self)
         member = data.get('member')
         account = data.get('savings_account')
-        land = data.get('land_savings_amount') or Decimal('0')
+        land = self._clean_savings(data, bool(data.get('savings_weeks')))
         fine_amount = self._clean_fine_allocations(data, member)
         if land + fine_amount <= 0:
             raise ValidationError('Enter a Land Savings amount or a fine payment amount.')
         if account and member and account.member_id != member.id:
             self.add_error('savings_account', 'Select an account belonging to this member.')
-        data['calculated_total'] = land + fine_amount
+        self._set_total(data, land, fine_amount)
         return data

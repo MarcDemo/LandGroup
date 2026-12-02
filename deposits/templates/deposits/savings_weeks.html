@@ -1,0 +1,12 @@
+{% load form_tags l10n %}
+<div data-savings-stepper data-rate="{{ form.weekly_rate|unlocalize }}">
+  <label class="form-label" for="{{ field.id_for_label }}">Savings weeks</label>
+  <div class="input-group" style="max-width: 15rem">
+    <button class="btn btn-outline-success" type="button" data-step="-1" aria-label="Remove a week">−</button>
+    {{ field|add_class:'form-control text-center' }}
+    <button class="btn btn-outline-success" type="button" data-step="1" aria-label="Add a week">+ Add a week</button>
+  </div>
+  {{ field.errors }}
+  <div class="form-text">UGX {{ form.weekly_rate|floatformat:"0g" }} per week</div>
+  <output class="d-block fw-semibold mt-1" aria-live="polite" data-savings-subtotal>UGX 0</output>
+</div>

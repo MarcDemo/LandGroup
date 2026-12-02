@@ -4,12 +4,16 @@ from django.contrib import messages
 from .models import MemberProfile
 from .forms import MemberRegistrationForm
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.http import HttpResponseForbidden
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 from deposits.models import DepositSubmission, WeeklySavingsAllocation
+from deposits.calendar import savings_calendar
 from deposits.utils import savings_position
 from django.utils import timezone
 from fines.models import Fine
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from Assets_Expenditures.models import Asset
 from documents.models import Document
 from .forms import ProfileForm
@@ -218,32 +222,64 @@ def treasurer_dashboard(request):
 
 @login_required
 def member_dashboard(request):
-    member = request.user
+    return render(request, 'groupcore/member_dashboard.html', _member_dashboard_context(request, request.user))
 
-    
+
+@login_required
+@require_safe
+@never_cache
+def treasurer_member_dashboards(request):
+    if not request.user.is_treasurer():
+        return HttpResponseForbidden('Only the Treasurer can view member dashboards.')
+
+    search = request.GET.get('q', '').strip()[:100]
+    members = MemberProfile.objects.exclude(is_superuser=True)
+    for term in search.split():
+        members = members.filter(
+            Q(first_name__icontains=term) | Q(last_name__icontains=term) | Q(username__icontains=term)
+        )
+    page_obj = Paginator(members.order_by('first_name', 'last_name', 'username'), 20).get_page(request.GET.get('page'))
+    return render(request, 'groupcore/treasurer_member_dashboards.html', {'page_obj': page_obj, 'search': search})
+
+
+@login_required
+@require_safe
+@never_cache
+def treasurer_member_dashboard(request, member_id):
+    if not request.user.is_treasurer():
+        return HttpResponseForbidden('Only the Treasurer can view member dashboards.')
+
+    member = get_object_or_404(MemberProfile.objects.exclude(is_superuser=True), pk=member_id)
+    context = _member_dashboard_context(request, member)
+    context['viewed_member'] = member
+    return render(request, 'groupcore/member_dashboard.html', context)
+
+
+def _member_dashboard_context(request, member):
     financials = group_financial_summary()
     group_total_cash = financials['available_cash']
 
-    
     user_total = DepositSubmission.objects.filter(member=member, status='APPROVED').aggregate(Sum('land_savings_amount'))['land_savings_amount__sum'] or 0
     user_fines_paid = Fine.objects.active().filter(member=member).aggregate(
         total=Sum('amount_paid'))['total'] or 0
     user_total_paid = user_total + user_fines_paid
-    account = member.savings_accounts.filter(is_active=True).first()
+    accounts = list(member.savings_accounts.filter(is_active=True).order_by('id'))
+    account = next(
+        (entry for entry in accounts if str(entry.pk) == request.GET.get('savings_account')),
+        accounts[0] if accounts else None,
+    )
     position = savings_position(member, account)
     settings_obj = GroupSettings.objects.first()
     weeks_paid = 0
     if account and settings_obj:
         weeks_paid = sum(1 for row in WeeklySavingsAllocation.objects.filter(savings_account=account).values('week_start').annotate(total=Sum('amount')) if row['total'] >= settings_obj.weekly_contribution)
 
-    
     unpaid_fines = Fine.objects.active().filter(member=member).exclude(status='PAID')
     outstanding_fines = sum((fine.outstanding_balance for fine in unpaid_fines), 0)
 
-    
     recent_deposits = DepositSubmission.objects.filter(member=member).order_by('-date_submitted')[:5]
 
-    context = {
+    return {
         'group_total_cash': group_total_cash,
         'user_total': user_total,
         'user_fines_paid': user_fines_paid,
@@ -253,8 +289,10 @@ def member_dashboard(request):
         'recent_deposits': recent_deposits,
         'unpaid_fines': unpaid_fines,
         'savings_position': position,
+        'savings_calendar': savings_calendar(member, account, settings_obj, request.GET.get('savings_year')),
+        'savings_accounts': accounts,
     }
-    return render(request, 'groupcore/member_dashboard.html', context)
+
 
 @login_required
 def secretary_dashboard(request):

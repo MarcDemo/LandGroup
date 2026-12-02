@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from tempfile import TemporaryDirectory
 
 from django.core.exceptions import ValidationError
 from django.core import mail
@@ -10,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from fines.models import Fine
+from fines.services import deadline_for
 from incomes.models import OtherIncome
 from groupcore.models import GroupSettings, MemberProfile
 from .forms import DepositSubmissionForm, DirectDepositForm
@@ -70,12 +72,13 @@ class DepositAccountingTests(TestCase):
             )
         return deposit
 
-    def test_land_savings_only_and_partial_week(self):
+    def test_approval_rejects_non_multiple_without_allocating(self):
         deposit = self.deposit(land=10000)
-        approve_deposit(deposit.id, self.treasurer)
-        allocation = WeeklySavingsAllocation.objects.get(deposit=deposit)
-        self.assertEqual(allocation.amount, Decimal('10000'))
-        self.assertEqual(savings_position(self.member)['partial_balance'], Decimal('10000'))
+        with self.assertRaisesMessage(ValidationError, 'Land Savings must be a multiple of UGX 20,000.'):
+            approve_deposit(deposit.id, self.treasurer)
+        self.assertFalse(deposit.weekly_allocations.exists())
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, 'PENDING')
 
     def test_transaction_reference_is_generated_automatically(self):
         deposit = self.deposit(land=20000, reference='')
@@ -103,7 +106,7 @@ class DepositAccountingTests(TestCase):
         response = self.client.post(reverse('submit_deposit'), {
             'savings_account': self.account.pk,
             'include_land_savings': 'on',
-            'land_savings_amount': '20000',
+            'savings_weeks': '1',
             'payment_date': timezone.localdate().isoformat(),
             'payment_time': '10:41',
             'proof': SimpleUploadedFile('proof.jpg', b'payment proof', content_type='image/jpeg'),
@@ -115,6 +118,66 @@ class DepositAccountingTests(TestCase):
         self.assertEqual(deposit.member, self.member)
         self.assertEqual(deposit.land_savings_amount, Decimal('20000'))
         self.assertEqual(deposit.fine_payment_amount, Decimal('0'))
+
+    def test_member_form_rejects_fractional_weeks_and_ignores_posted_amount(self):
+        self.client.force_login(self.member)
+        fields = {
+            'savings_account': self.account.pk, 'include_land_savings': 'on',
+            'land_savings_amount': '30000', 'payment_date': timezone.localdate().isoformat(),
+            'payment_time': '10:41',
+        }
+        for weeks in ('', '0', '1.5', '5000', '2'):
+            with self.subTest(weeks=weeks):
+                response = self.client.post(reverse('submit_deposit'), {
+                    **fields, 'savings_weeks': weeks,
+                    'proof': SimpleUploadedFile('proof.jpg', b'payment proof', content_type='image/jpeg'),
+                })
+                if weeks == '2':
+                    self.assertRedirects(response, reverse('my_contributions'))
+                    self.assertEqual(self.member.deposits.get().land_savings_amount, Decimal('40000'))
+                else:
+                    self.assertIn('savings_weeks', response.context['form'].errors)
+                    self.assertFalse(self.member.deposits.exists())
+
+    def test_calendar_shows_both_dates_and_submission_cutoff_for_each_paid_week(self):
+        self.start = date(2025, 11, 17)
+        self.settings.week_one_start = self.start
+        self.settings.save(update_fields=['week_one_start'])
+        deposit = self.deposit(land=40000)
+        payment_date = self.start - timedelta(days=1)
+        submitted = deadline_for(self.start, self.settings) + timedelta(minutes=1)
+        DepositSubmission.objects.filter(pk=deposit.pk).update(
+            payment_date=payment_date, date_submitted=submitted, proof='proofs/payment.jpg',
+        )
+        approve_deposit(deposit.pk, self.treasurer)
+        self.client.force_login(self.member)
+        year = group_week_info(self.start, self.start)['financial_year']
+        response = self.client.get(reverse('member_dashboard'), {'savings_year': year})
+        paid_weeks = [week for week in response.context['savings_calendar']['weeks'] if week['completion']]
+        self.assertEqual([week['status'] for week in paid_weeks], ['Paid late', 'Paid on time'])
+        self.assertTrue(all(week['completion'].payment_date == payment_date for week in paid_weeks))
+        self.assertTrue(all(week['completion'].date_submitted == submitted for week in paid_weeks))
+        self.assertContains(response, 'Weekly Savings Calendar')
+        self.assertContains(response, '>Enlarge proof</span>', count=2)
+
+    def test_proof_is_available_to_owner_and_treasurer_only(self):
+        deposit = self.deposit(land=20000)
+        other = MemberProfile.objects.create_user(username='other')
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            deposit.proof.save('proof.jpg', SimpleUploadedFile('proof.jpg', b'receipt'))
+            url = reverse('deposit_proof', args=[deposit.pk])
+            for viewer in (self.member, self.treasurer):
+                self.client.force_login(viewer)
+                response = self.client.get(url)
+                try:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(b''.join(response.streaming_content), b'receipt')
+                    self.assertIn('no-store', response['Cache-Control'])
+                finally:
+                    response.close()
+            self.client.force_login(other)
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.get(deposit.proof.url).status_code, 404)
 
     def test_member_with_outstanding_fine_has_fine_payment_option(self):
         fine = Fine.objects.create(
@@ -158,16 +221,18 @@ class DepositAccountingTests(TestCase):
 
     def test_treasurer_direct_form_keeps_amount_fields_for_member_without_fine(self):
         form = DirectDepositForm(data={'member': self.member.pk})
-        self.assertIn('land_savings_amount', form.fields)
+        self.assertIn('savings_weeks', form.fields)
         self.assertIn('fine_payment_amount', form.fields)
         self.assertIn('selected_fines', form.fields)
 
-    def test_payment_completes_partial_and_covers_several_weeks(self):
-        approve_deposit(self.deposit(land=10000, reference='A').id, self.treasurer)
-        second = self.deposit(land=50000, reference='B')
+    def test_payment_covers_several_full_weeks_after_existing_payment(self):
+        approve_deposit(self.deposit(land=20000, reference='A').id, self.treasurer)
+        second = self.deposit(land=60000, reference='B')
         approve_deposit(second.id, self.treasurer)
-        amounts = list(second.weekly_allocations.values_list('amount', flat=True))
-        self.assertEqual(amounts, [Decimal('10000'), Decimal('20000'), Decimal('20000')])
+        self.assertEqual(
+            list(second.weekly_allocations.values_list('week_start', 'amount')),
+            [(self.start + timedelta(weeks=offset), Decimal('20000')) for offset in range(1, 4)],
+        )
 
     def test_payment_can_place_member_ahead(self):
         deposit = self.deposit(land=120000)
@@ -348,7 +413,7 @@ class DepositViewTests(DepositAccountingTests):
             'direct_deposit': '1',
             'member': self.member.pk,
             'savings_account': self.account.pk,
-            'land_savings_amount': '20000',
+            'savings_weeks': '1',
             'fine_payment_amount': '',
             'payment_date': timezone.localdate().isoformat(),
             'payment_time': '12:30',
@@ -369,7 +434,7 @@ class DepositViewTests(DepositAccountingTests):
             'direct_deposit': '1',
             'member': self.member.pk,
             'savings_account': self.account.pk,
-            'land_savings_amount': '',
+            'savings_weeks': '',
             'fine_payment_amount': '10000',
             'selected_fines': [str(first.pk), str(second.pk)],
             f'fine_allocation_{first.pk}': '5000',
@@ -392,7 +457,7 @@ class DepositViewTests(DepositAccountingTests):
             'direct_deposit': '1',
             'member': self.member.pk,
             'savings_account': self.account.pk,
-            'land_savings_amount': '',
+            'savings_weeks': '',
             'fine_payment_amount': '5000',
             'payment_date': timezone.localdate().isoformat(),
             'payment_time': '12:30',

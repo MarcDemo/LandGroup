@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     path('submit/', views.submit_deposit, name='submit_deposit'),
+    path('proof/<int:deposit_id>/', views.deposit_proof, name='deposit_proof'),
     path('approve/<int:deposit_id>/', views.approve_deposit, name='approve_deposit'),
     path('reject/<int:deposit_id>/', views.reject_deposit, name='reject_deposit'),
     path('my-contributions/', views.my_contributions, name='my_contributions'),

@@ -1,0 +1,92 @@
+{% load file_extras tz %}
+{% if savings_calendar %}
+{% with calendar=savings_calendar %}
+<section id="savings-calendar" class="card shadow-sm mb-4" aria-labelledby="savings-calendar-title">
+  <header class="card-header bg-success-subtle py-3">
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-3">
+      <div>
+        <h2 class="h5 text-success-emphasis mb-1" id="savings-calendar-title"><i class="bi bi-calendar-week me-2" aria-hidden="true"></i>Weekly Savings Calendar</h2>
+        <p class="small text-body-secondary mb-0">UGX {{ calendar.rate|floatformat:"0g" }} per week. Select a week to see its payment details.</p>
+      </div>
+      <form action="#savings-calendar" method="get" class="d-flex flex-wrap align-items-end gap-2">
+        {% if savings_accounts|length > 1 %}
+          <div><label for="calendar-account" class="form-label small mb-1">Savings account</label>
+            <select id="calendar-account" name="savings_account" class="form-select form-select-sm">
+              {% for account in savings_accounts %}<option value="{{ account.pk }}"{% if account == calendar.account %} selected{% endif %}>{{ account.account_number }}</option>{% endfor %}
+            </select>
+          </div>
+        {% endif %}
+        <div><label for="calendar-year" class="form-label small mb-1">Financial year</label>
+          <select id="calendar-year" class="form-select form-select-sm" name="savings_year">
+            {% for year in calendar.years %}<option value="{{ year }}"{% if year == calendar.year %} selected{% endif %}>{{ year }}/{{ year|add:1 }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-sm btn-outline-success">View</button>
+      </form>
+    </div>
+  </header>
+  <div class="card-body">
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xxl-6 g-2 g-md-3">
+      {% for week in calendar.weeks %}
+        <div class="col">
+          <button type="button"
+                  class="btn text-start w-100 h-100 p-2 p-sm-3 border rounded-3 {% if week.is_current %}border-2 border-success{% endif %} {% if week.status == 'Paid on time' %}bg-success-subtle text-success-emphasis{% elif week.status == 'Paid late' or week.status == 'Pending review' %}bg-warning-subtle text-warning-emphasis{% elif week.status == 'Missed' %}bg-danger-subtle text-danger-emphasis{% else %}bg-body-tertiary text-body{% endif %}"
+                  data-bs-toggle="modal" data-bs-target="#savings-week-modal" data-week-details="savings-week-{{ week.number }}"
+                  data-week-title="Week {{ week.number }} · {{ week.deadline|localtime|date:'D jS M Y' }}"
+                  {% if week.is_current %}aria-current="date"{% endif %}>
+            <span class="d-flex flex-wrap gap-1 justify-content-between small"><span>Week {{ week.number }}</span>{% if week.is_current %}<span class="fw-semibold">Current</span>{% endif %}</span>
+            <strong class="d-block my-1">{{ week.deadline|localtime|date:"D jS M" }}</strong>
+            <span class="d-block small fw-semibold">{{ week.status }}</span>
+            {% if week.completion %}<span class="d-block small">Paid {{ week.completion.payment_date|date:"jS M Y" }}</span>{% endif %}
+          </button>
+        </div>
+        <template id="savings-week-{{ week.number }}">
+          <dl class="row mb-2">
+            <dt class="col-sm-5">Submission deadline</dt><dd class="col-sm-7">{{ week.deadline|localtime|date:"D j M Y, g:i A T" }}</dd>
+            <dt class="col-sm-5">Savings status</dt><dd class="col-sm-7">{{ week.status }}</dd>
+            <dt class="col-sm-5">Required savings</dt><dd class="col-sm-7">UGX {{ calendar.rate|floatformat:"0g" }}</dd>
+            <dt class="col-sm-5">Credited to this week</dt><dd class="col-sm-7">UGX {{ week.paid|floatformat:"0g" }}</dd>
+            {% if week.status != 'Not applicable' %}<dt class="col-sm-5">Balance</dt><dd class="col-sm-7">UGX {{ week.balance|floatformat:"0g" }}</dd>{% endif %}
+            <dt class="col-sm-5">Late or missed fine</dt><dd class="col-sm-7">{% if week.fine %}UGX {{ week.fine.amount|floatformat:"0g" }} ({{ week.fine.get_status_display }}){% else %}None{% endif %}</dd>
+          </dl>
+          {% if week.status == 'Pending review' %}<p class="small text-body-secondary">An eligible submission is awaiting approval. The week will show its payment details once credited.</p>{% endif %}
+          {% for allocation in week.allocations %}
+            {% with deposit=allocation.deposit %}
+              <div class="border-top pt-3 mt-3">
+                <h3 class="h6">{{ deposit.transaction_reference|default:"Savings deposit" }}</h3>
+                <dl class="row small mb-2">
+                  <dt class="col-sm-5">Amount credited</dt><dd class="col-sm-7">UGX {{ allocation.amount|floatformat:"0g" }}</dd>
+                  <dt class="col-sm-5">Payment date</dt><dd class="col-sm-7">{{ deposit.payment_date|date:"j M Y" }}, {{ deposit.payment_time|time:"g:i A" }}</dd>
+                  <dt class="col-sm-5">Submitted on</dt><dd class="col-sm-7">{{ deposit.date_submitted|localtime|date:"j M Y, g:i A T" }}</dd>
+                </dl>
+                {% if deposit.proof %}
+                  {% if deposit.proof.name|is_pdf %}
+                    <a href="{% url 'deposit_proof' deposit.pk %}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">Open proof document</a>
+                  {% else %}
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-start mw-100" data-savings-proof aria-expanded="false">
+                      <img data-src="{% url 'deposit_proof' deposit.pk %}" class="proof-thumbnail" alt="Proof of payment">
+                      <span class="d-block mt-1">Enlarge proof</span>
+                    </button>
+                  {% endif %}
+                {% else %}<p class="small text-body-secondary mb-0">No proof attached.</p>{% endif %}
+              </div>
+            {% endwith %}
+          {% endfor %}
+        </template>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<div class="modal fade" id="savings-week-modal" tabindex="-1" aria-labelledby="savings-week-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="savings-week-title">Savings week</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body"></div>
+    </div>
+  </div>
+</div>
+{% endwith %}
+{% endif %}

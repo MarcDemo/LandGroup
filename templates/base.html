@@ -691,6 +691,11 @@
             </a>
           </li>
           <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.url_name == 'treasurer_member_dashboards' or request.resolver_match.url_name == 'treasurer_member_dashboard' %}active{% endif %}" href="{% url 'treasurer_member_dashboards' %}">
+              <i class="bi bi-people me-2" aria-hidden="true"></i> Member Dashboards
+            </a>
+          </li>
+          <li class="nav-item">
             <a class="nav-link {% if request.resolver_match.url_name == 'other_income_list' %}active{% endif %}" href="{% url 'other_income_list' %}">
               <i class="bi bi-cash-coin me-2"></i> Other Incomes
             </a>

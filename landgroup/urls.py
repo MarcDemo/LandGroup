@@ -19,6 +19,7 @@ from django.urls import path, include
 from django.conf.urls.static import static
 from django.conf import settings
 from django.views.generic import RedirectView
+from deposits.views import deposit_proof
 
 urlpatterns = [
     path('accounts/login/', RedirectView.as_view(url='/', permanent=False)),
@@ -31,6 +32,7 @@ urlpatterns = [
     path('Assets_Expenditures/', include('Assets_Expenditures.urls')),
     path('documents/', include('documents.urls')),
     path('chairman/', include('chairman.urls')),
+    path('media/proofs/<path:proof_name>', deposit_proof),
 
 
 ]

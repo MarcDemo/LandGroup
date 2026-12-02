@@ -1,0 +1,37 @@
+<script>
+document.querySelectorAll('[data-savings-stepper]').forEach(stepper => {
+  const input = stepper.querySelector('input');
+  const form = input.form;
+  const savingsToggle = form.elements.include_land_savings;
+  const fineToggle = form.elements.include_fine_payment;
+  const fineAmount = form.elements.fine_payment_amount;
+  const money = amount => 'UGX ' + amount.toLocaleString('en-UG', {maximumFractionDigits: 2});
+  const update = () => {
+    const weeks = Number(input.value);
+    const savings = !input.disabled && input.validity.valid ? weeks * Number(stepper.dataset.rate) : 0;
+    const fine = fineAmount && (!fineToggle || fineToggle.checked) ? Number(fineAmount.value) || 0 : 0;
+    stepper.querySelector('[data-savings-subtotal]').textContent = money(savings);
+    form.querySelector('[data-deposit-total]').textContent = money(savings + fine);
+    stepper.querySelector('[data-step="-1"]').disabled = weeks <= (savingsToggle ? 1 : 0);
+    stepper.querySelector('[data-step="1"]').disabled = Boolean(input.max) && weeks >= Number(input.max);
+  };
+  stepper.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => {
+    const weeks = Math.floor(Number(input.value) || 0) + Number(button.dataset.step);
+    input.value = weeks > 0 ? Math.max(1, Math.min(weeks, input.max ? Number(input.max) : weeks)) : '';
+    update();
+  }));
+  const toggleSavings = () => {
+    if (savingsToggle) {
+      stepper.hidden = !savingsToggle.checked;
+      input.disabled = !savingsToggle.checked;
+      if (savingsToggle.checked && !input.value) input.value = 1;
+    }
+    update();
+  };
+  savingsToggle?.addEventListener('change', toggleSavings);
+  fineToggle?.addEventListener('change', update);
+  fineAmount?.addEventListener('input', update);
+  input.addEventListener('input', update);
+  toggleSavings();
+});
+</script>

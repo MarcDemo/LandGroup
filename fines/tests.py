@@ -94,10 +94,9 @@ class AutomaticFineTests(TestCase):
                 approval_status='PENDING', affected_week=self.period,
             )
 
-    def test_on_time_approved_partial_contribution_prevents_candidate(self):
-        # The first UGX 60,000 clears the three earlier periods; the remaining
-        # UGX 5,000 is allocated to the affected period.
-        deposit = self.deposit(amount=65000, submitted_at=self.deadline - timedelta(hours=1))
+    def test_on_time_approved_full_contribution_prevents_candidate(self):
+        # Three earlier weeks and the affected week are covered.
+        deposit = self.deposit(amount=80000, submitted_at=self.deadline - timedelta(hours=1))
         approve_deposit(deposit.pk, self.treasurer)
 
         reconcile_automatic_fines(now=self.after_deadline)

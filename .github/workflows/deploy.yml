@@ -1,0 +1,92 @@
+name: Test and deploy LandGroup
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      django_version: ${{ steps.dependencies.outputs.django_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-deploy.txt
+      - name: Install application dependencies
+        id: dependencies
+        run: |
+          python -m pip install -r requirements-deploy.txt
+          printf 'django_version=%s\n' "$(python -m django --version)" >> "$GITHUB_OUTPUT"
+      - name: Check Django and migrations
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          bash -n deploy/cpanel.sh
+          bash -n deploy/cpanel-ssh-entrypoint.sh
+          bash -n deploy/cpanel-ssh-entrypoint.sh
+      - name: Run tests
+        env:
+          DJANGO_MEDIA_ROOT: ${{ runner.temp }}/landgroup-test-media
+        run: python manage.py test --noinput --parallel 2
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: landgroup-cpanel-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy the tested commit over SSH
+        shell: bash
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.CPANEL_SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ vars.CPANEL_SSH_HOST }}
+          SSH_USER: ${{ vars.CPANEL_SSH_USER }}
+          SSH_PORT: ${{ vars.CPANEL_SSH_PORT || '22' }}
+          APP_DIR: ${{ vars.CPANEL_APP_DIR }}
+          APP_PYTHON: ${{ vars.CPANEL_PYTHON }}
+          TESTED_DJANGO: ${{ needs.test.outputs.django_version }}
+        run: |
+          set -euo pipefail
+          : "${SSH_PRIVATE_KEY:?Set CPANEL_SSH_KEY in the production environment}"
+          : "${SSH_KNOWN_HOSTS:?Set CPANEL_SSH_KNOWN_HOSTS in the production environment}"
+          if [[ ! "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ||
+                ! "$SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ||
+                ! "$SSH_PORT" =~ ^[0-9]{1,5}$ ||
+                ! "$APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ ||
+                ! "$APP_PYTHON" =~ ^/[A-Za-z0-9._/-]+$ ||
+                ! "$TESTED_DJANGO" =~ ^5\.2\.[0-9]+$ ||
+                ! "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo 'Check the production SSH and application variables.' >&2
+            exit 1
+          fi
+          umask 077
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$ssh_dir/known_hosts"
+          ssh -T -i "$ssh_dir/key" -p "$SSH_PORT" \
+            -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+            "$SSH_USER@$SSH_HOST" "bash -s -- '$GITHUB_SHA' '$APP_DIR' '$APP_PYTHON' '$TESTED_DJANGO'" < deploy/cpanel.sh

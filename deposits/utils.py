@@ -65,7 +65,7 @@ def savings_position(member, account=None):
         'weeks_behind': 0, 'weeks_ahead': 0, 'current_week_due': True,
         'partial_week': None, 'partial_balance': Decimal('0'), 'status': 'Current Week Due',
     }
-    if not settings_obj:
+    if not settings_obj or settings_obj.weekly_contribution <= 0:
         return base
     if account is None:
         account = member.savings_accounts.filter(is_active=True).order_by('id').first()

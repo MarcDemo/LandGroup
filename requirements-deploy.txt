@@ -1,0 +1,7 @@
+# Web application dependencies shared by CI and cPanel.
+Django>=5.2.19,<5.3
+crispy-bootstrap5==2026.3
+django-crispy-forms==2.6
+django-widget-tweaks==1.5.1
+Pillow==12.2.0
+reportlab==4.5.0

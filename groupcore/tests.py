@@ -12,6 +12,52 @@ from Assets_Expenditures.models import Asset, Expenditure
 from .models import GroupSettings, MemberProfile
 
 
+class TreasurerMemberDashboardTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        GroupSettings.objects.create(week_one_start=date(2025, 7, 7), weekly_contribution=20000)
+        cls.treasurer = MemberProfile.objects.create_user(username='treasury-viewer', role='TREASURER')
+        cls.member = MemberProfile.objects.create_user(
+            username='savings-member', first_name='Amina', last_name='Nabirye',
+        )
+        cls.other_member = MemberProfile.objects.create_user(username='other-saver')
+        cls.deposit = DepositSubmission.objects.create(
+            member=cls.member, starting_week=date(2025, 7, 7), weeks_covered=0,
+            amount=20000, land_savings_amount=20000, payment_date=timezone.localdate(),
+            payment_time=timezone.localtime().time(), proof='proofs/member-preview.jpg',
+        )
+        Fine.objects.create(member=cls.member, reason='Selected member fine', amount=5000)
+        Fine.objects.create(member=cls.other_member, reason='Different member fine', amount=5000)
+
+    def test_treasurer_can_find_member_and_open_scoped_read_only_dashboard(self):
+        self.client.force_login(self.treasurer)
+        directory = reverse('treasurer_member_dashboards')
+        detail = reverse('treasurer_member_dashboard', args=[self.member.pk])
+        self.assertContains(self.client.get(reverse('treasurer_dashboard')), directory)
+        results = self.client.get(directory, {'q': 'Amina Nabirye'})
+        self.assertContains(results, detail)
+        self.assertNotContains(results, 'other-saver')
+
+        response = self.client.get(detail)
+        self.assertContains(response, 'Read-only member view')
+        self.assertContains(response, 'Weekly Savings Calendar')
+        self.assertContains(response, 'Selected member fine')
+        self.assertContains(response, reverse('deposit_proof', args=[self.deposit.pk]))
+        self.assertNotContains(response, 'Different member fine')
+        self.assertNotContains(response, '>Make a deposit</a>')
+        self.assertIn('no-store', response['Cache-Control'])
+        self.assertEqual(self.client.session['_auth_user_id'], str(self.treasurer.pk))
+        self.assertEqual(self.client.post(detail).status_code, 405)
+        self.assertEqual(self.client.get(reverse('treasurer_member_dashboard', args=[99999])).status_code, 404)
+
+    def test_member_cannot_access_treasurer_directory_or_another_dashboard(self):
+        self.client.force_login(self.other_member)
+        self.assertEqual(self.client.get(reverse('treasurer_member_dashboards')).status_code, 403)
+        detail = reverse('treasurer_member_dashboard', args=[self.member.pk])
+        self.assertEqual(self.client.get(detail).status_code, 403)
+        self.assertNotContains(self.client.get(reverse('member_dashboard')), 'Selected member fine')
+
+
 class MobileAppShellTests(TestCase):
     def setUp(self):
         GroupSettings.objects.create(

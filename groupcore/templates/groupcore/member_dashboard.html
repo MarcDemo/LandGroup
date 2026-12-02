@@ -1,17 +1,27 @@
 {% extends 'base.html' %}
+{% load file_extras %}
 
 {% block content %}
 <div class="container-fluid py-3">
 
-  <div class="d-flex justify-content-between align-items-center mb-4"><div><span class="badge text-bg-success mb-2">My account</span><h2 class="mb-0 text-success">
-    <i class="bi bi-person-circle"></i> Member Dashboard
-  </h2></div><a href="{% url 'submit_deposit' %}" class="btn btn-success d-none d-md-inline-flex"><i class="bi bi-plus-lg me-1"></i>Make a deposit</a></div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <span class="badge text-bg-success mb-2">{% if viewed_member %}Read-only member view{% else %}My account{% endif %}</span>
+      <h2 class="mb-0 text-success"><i class="bi bi-person-circle" aria-hidden="true"></i>
+        {% if viewed_member %}{{ viewed_member.get_full_name|default:viewed_member.username }}{% else %}Member Dashboard{% endif %}
+      </h2>
+    </div>
+    {% if viewed_member %}
+      <a href="{% url 'treasurer_member_dashboards' %}" class="btn btn-outline-success"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to members</a>
+    {% else %}
+      <a href="{% url 'submit_deposit' %}" class="btn btn-success d-none d-md-inline-flex"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Make a deposit</a>
+    {% endif %}
+  </div>
   <div class="alert {% if savings_position.status == 'Up to Date' %}alert-success{% elif savings_position.status == 'Ahead' %}alert-info{% else %}alert-warning{% endif %} shadow-sm">
     <div class="fw-bold">Current savings period: {{ savings_position.current_week_label }}</div>
-    {% if savings_position.status == 'Behind' %}You are {{ savings_position.weeks_behind }} week{{ savings_position.weeks_behind|pluralize }} behind in Land Savings.
-    {% elif savings_position.status == 'Ahead' %}You are {{ savings_position.weeks_ahead }} week{{ savings_position.weeks_ahead|pluralize }} ahead in Land Savings.
-    {% elif savings_position.status == 'Partially Paid' %}You have partially paid {{ savings_position.partial_week }}. Outstanding balance: UGX {{ savings_position.partial_balance|floatformat:0 }}.
-    {% elif savings_position.status == 'Up to Date' %}Your Land Savings are up to date for {{ savings_position.current_week_label }}.
+    {% if savings_position.status == 'Behind' %}{{ savings_position.weeks_behind }} week{{ savings_position.weeks_behind|pluralize }} behind in Land Savings.
+    {% elif savings_position.status == 'Ahead' %}{{ savings_position.weeks_ahead }} week{{ savings_position.weeks_ahead|pluralize }} ahead in Land Savings.
+    {% elif savings_position.status == 'Up to Date' %}Land Savings are up to date for {{ savings_position.current_week_label }}.
     {% else %}Payment for {{ savings_position.current_week_label }} is required.{% endif %}
     <div class="small mt-1">Latest week fully paid: {{ savings_position.latest_fully_paid|default:'None' }}</div>
   </div>
@@ -32,7 +42,7 @@
     <div class="col-sm-6 col-xl-4">
       <div class="card bg-dark text-white shadow-sm h-100 rounded-3">
         <div class="card-body">
-          <h5 class="card-title"><i class="bi bi-cash-stack me-2"></i> My Total Cash Paid</h5>
+          <h5 class="card-title"><i class="bi bi-cash-stack me-2"></i> {% if viewed_member %}Total Cash Paid{% else %}My Total Cash Paid{% endif %}</h5>
           <p class="card-text fs-4">UGX {{ user_total_paid|floatformat:"0" }}</p>
           <div class="small opacity-75">Savings plus fine payments</div>
         </div>
@@ -43,7 +53,7 @@
       <div class="card bg-primary text-white shadow-sm h-100 rounded-3">
         <div class="card-body">
           <h5 class="card-title">
-            <i class="bi bi-piggy-bank me-2"></i> My Weekly Savings
+            <i class="bi bi-piggy-bank me-2"></i> {% if viewed_member %}Weekly Savings{% else %}My Weekly Savings{% endif %}
           </h5>
           <p class="card-text fs-4">UGX {{ user_total|floatformat:"0" }}</p>
         </div>
@@ -53,7 +63,7 @@
     <div class="col-sm-6 col-xl-4">
       <div class="card bg-warning text-dark shadow-sm h-100 rounded-3">
         <div class="card-body">
-          <h5 class="card-title"><i class="bi bi-receipt me-2"></i> My Fine Payments</h5>
+          <h5 class="card-title"><i class="bi bi-receipt me-2"></i> {% if viewed_member %}Fine Payments{% else %}My Fine Payments{% endif %}</h5>
           <p class="card-text fs-4">UGX {{ user_fines_paid|floatformat:"0" }}</p>
         </div>
       </div>
@@ -83,6 +93,7 @@
   </div>
 
   <hr class="my-4">
+  {% include 'groupcore/savings_calendar.html' %}
 
   <!-- Recent Deposits -->
   <div class="card shadow-sm mb-4">
@@ -118,7 +129,9 @@
             <td>
               {% if deposit.proof %}
               <button type="button" class="proof-thumb-button" data-bs-toggle="modal" data-bs-target="#proofModal{{ deposit.id }}" aria-label="Preview proof of payment">
-                <img src="{{ deposit.proof.url }}" alt="Proof of payment thumbnail" class="proof-thumbnail" loading="lazy">
+                {% if deposit.proof.name|is_pdf %}<i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>{% else %}
+                  <img src="{% url 'deposit_proof' deposit.pk %}" alt="Proof of payment thumbnail" class="proof-thumbnail" loading="lazy">
+                {% endif %}
               </button>
               {% else %}
               <span class="text-muted">No proof</span>
@@ -146,7 +159,11 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close proof preview"></button>
           </div>
           <div class="modal-body p-3">
-            <img src="{{ deposit.proof.url }}" class="proof-preview-image" alt="Expanded proof of payment">
+            {% if deposit.proof.name|is_pdf %}
+              <a href="{% url 'deposit_proof' deposit.pk %}" target="_blank" rel="noopener">Open proof document</a>
+            {% else %}
+              <img src="{% url 'deposit_proof' deposit.pk %}" class="proof-preview-image" alt="Expanded proof of payment" loading="lazy">
+            {% endif %}
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close</button>
@@ -182,7 +199,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="4" class="text-center text-muted">You have no unpaid fines.</td>
+            <td colspan="4" class="text-center text-muted">No unpaid fines.</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -191,4 +208,35 @@
   </div>
 
 </div>
+{% endblock %}
+{% block scripts %}
+{% if savings_calendar %}
+<script>
+const weekModal = document.getElementById('savings-week-modal');
+const weekDetails = weekModal.querySelector('.modal-body');
+weekModal.addEventListener('show.bs.modal', event => {
+  const trigger = event.relatedTarget;
+  const detail = document.getElementById(trigger.dataset.weekDetails);
+  weekModal.querySelector('.modal-title').textContent = trigger.dataset.weekTitle;
+  weekDetails.replaceChildren(detail.content.cloneNode(true));
+  weekDetails.querySelectorAll('img[data-src]').forEach(image => image.src = image.dataset.src);
+});
+weekModal.addEventListener('hidden.bs.modal', () => {
+  weekDetails.replaceChildren();
+  weekModal.querySelector('.modal-dialog').classList.remove('modal-lg');
+});
+weekDetails.addEventListener('click', event => {
+  const button = event.target.closest('[data-savings-proof]');
+  if (!button) return;
+  const expanded = button.getAttribute('aria-expanded') === 'true';
+  button.setAttribute('aria-expanded', String(!expanded));
+  button.querySelector('span').textContent = expanded ? 'Enlarge proof' : 'Shrink proof';
+  const image = button.querySelector('img');
+  image.classList.toggle('proof-thumbnail', expanded);
+  image.classList.toggle('proof-preview-image', !expanded);
+  if (!expanded) button.scrollIntoView({block: 'nearest'});
+  weekModal.querySelector('.modal-dialog').classList.toggle('modal-lg', Boolean(weekDetails.querySelector('[aria-expanded="true"]')));
+});
+</script>
+{% endif %}
 {% endblock %}

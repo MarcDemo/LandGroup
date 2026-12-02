@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum
-from django.http import HttpResponse, HttpResponseNotAllowed
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from reportlab.lib import colors
@@ -64,7 +64,9 @@ def submit_deposit(request):
         messages.error(request, 'Treasurer must configure Group Settings first.')
         return redirect('member_dashboard')
     get_or_create_account(request.user)
-    form = DepositSubmissionForm(request.POST or None, request.FILES or None, member=request.user)
+    form = DepositSubmissionForm(
+        request.POST or None, request.FILES or None, member=request.user, group_settings=settings_obj,
+    )
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
             deposit = form.save(commit=False)
@@ -85,16 +87,35 @@ def submit_deposit(request):
 
 
 @login_required
+def deposit_proof(request, deposit_id=None, proof_name=None):
+    deposits = DepositSubmission.objects.exclude(proof='').exclude(proof__isnull=True)
+    if not request.user.is_treasurer():
+        deposits = deposits.filter(member=request.user)
+    lookup = {'pk': deposit_id} if deposit_id is not None else {'proof': 'proofs/' + proof_name}
+    deposit = get_object_or_404(deposits, **lookup)
+    try:
+        file = deposit.proof.open('rb')
+    except FileNotFoundError as exc:
+        raise Http404('Proof file unavailable.') from exc
+    suffix = deposit.proof.name.rsplit('.', 1)[-1].lower()
+    media_type = {
+        'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+        'gif': 'image/gif', 'webp': 'image/webp', 'pdf': 'application/pdf',
+    }.get(suffix)
+    response = FileResponse(file, content_type=media_type or 'application/octet-stream', as_attachment=not media_type)
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@login_required
 def approve_deposit(request, deposit_id):
     if request.method != 'POST': return HttpResponseNotAllowed(['POST'])
     if not request.user.is_treasurer():
         messages.error(request, 'Only the Treasurer can approve deposits.')
         return redirect('member_dashboard')
     try:
-        deposit = DepositSubmission.objects.get(pk=deposit_id)
-        deposit.review_comment = request.POST.get('comment', '').strip()
-        deposit.save(update_fields=['review_comment'])
-        deposit = approve_deposit_service(deposit_id, request.user)
+        deposit = approve_deposit_service(deposit_id, request.user, request.POST.get('comment', '').strip())
         notify_deposit_reviewed(deposit)
         messages.success(request, 'Deposit approved and all allocations posted atomically.')
     except (DepositSubmission.DoesNotExist, ValidationError) as exc:
@@ -154,29 +175,32 @@ def manage_deposits(request):
     if not request.user.is_treasurer():
         messages.error(request, 'Access denied.')
         return redirect('member_dashboard')
-    form = DirectDepositForm(request.POST or None, request.FILES or None)
+    settings_obj = GroupSettings.objects.first()
+    form = DirectDepositForm(request.POST or None, request.FILES or None, group_settings=settings_obj)
     if request.method == 'POST' and request.POST.get('direct_deposit') and form.is_valid():
-        settings_obj = GroupSettings.objects.first()
         if not settings_obj:
             messages.error(request, 'Configure Group Settings first.')
         else:
-            with transaction.atomic():
-                deposit = form.save(commit=False)
-                deposit.submitted_by = request.user
-                deposit.starting_week, deposit.weeks_covered = settings_obj.week_one_start, 0
-                deposit.land_savings_amount = form.cleaned_data.get('land_savings_amount') or 0
-                deposit.fine_payment_amount = form.cleaned_data.get('fine_payment_amount') or 0
-                deposit.amount = form.cleaned_data['calculated_total']
-                if not deposit.savings_account_id: deposit.savings_account = get_or_create_account(deposit.member)
-                deposit.save()
-                save_fine_allocations(deposit, form.cleaned_data.get('fine_allocations', []))
-                DepositAuditLog.objects.create(deposit=deposit, actor=request.user, action='SUBMITTED_DIRECT')
             try:
-                deposit = approve_deposit_service(deposit.pk, request.user)
+                with transaction.atomic():
+                    deposit = form.save(commit=False)
+                    deposit.submitted_by = request.user
+                    deposit.starting_week, deposit.weeks_covered = settings_obj.week_one_start, 0
+                    deposit.land_savings_amount = form.cleaned_data['land_savings_amount']
+                    deposit.fine_payment_amount = form.cleaned_data.get('fine_payment_amount') or 0
+                    deposit.amount = form.cleaned_data['calculated_total']
+                    if not deposit.savings_account_id:
+                        deposit.savings_account = get_or_create_account(deposit.member)
+                    deposit.save()
+                    save_fine_allocations(deposit, form.cleaned_data.get('fine_allocations', []))
+                    DepositAuditLog.objects.create(deposit=deposit, actor=request.user, action='SUBMITTED_DIRECT')
+                    deposit = approve_deposit_service(deposit.pk, request.user)
+            except ValidationError as exc:
+                form.add_error(None, exc)
+            else:
                 notify_deposit_reviewed(deposit)
                 messages.success(request, 'Direct deposit recorded and approved.')
-            except ValidationError as exc: messages.error(request, str(exc))
-            return redirect('manage_deposits')
+                return redirect('manage_deposits')
     deposits = _filtered_deposits(
         request,
         DepositSubmission.objects.select_related('member', 'savings_account', 'reviewed_by')
